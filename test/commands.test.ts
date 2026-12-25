@@ -376,6 +376,57 @@ describe('AGIConnectionManager', () => {
   });
 });
 
+describe('closing a context', () => {
+  let session: Session;
+
+  afterEach(async () => {
+    await session?.close();
+  });
+
+  it('lets the connection manager forget a context that was closed locally', async () => {
+    session = await openSession();
+    const manager = new AGIConnectionManager(10, 1000);
+    try {
+      manager.addConnection('a', session.context);
+      expect(manager.getStats().active).toBe(1);
+
+      await session.context.close();
+      await sleep(30);
+
+      expect(manager.getConnection('a')).toBeUndefined();
+      expect(manager.getAllConnections().size).toBe(0);
+      expect(manager.getStats().active).toBe(0);
+    } finally {
+      manager.destroy();
+    }
+  });
+
+  it('emits close once when closed locally', async () => {
+    session = await openSession();
+    let closes = 0;
+    session.context.on('close', () => closes++);
+
+    await session.context.close();
+    await session.context.close();
+    await sleep(30);
+
+    expect(closes).toBe(1);
+  });
+
+  it('emits close once when Asterisk closed the connection first', async () => {
+    session = await openSession();
+    let closes = 0;
+    const closed = new Promise<void>((resolve) => session.context.on('close', () => { closes++; resolve(); }));
+
+    session.asterisk.destroy();
+    await closed;
+    await session.context.close();
+    await sleep(30);
+
+    expect(closes).toBe(1);
+  });
+});
+
 describe('MockAGIContext', () => {
   it('refuses a command containing a line break, like the real context', async () => {
     const context = new MockAGIContext();

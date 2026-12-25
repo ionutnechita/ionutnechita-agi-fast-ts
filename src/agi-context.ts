@@ -36,6 +36,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private isReconnecting: boolean = false;
   // Set by close(): the connection was ended on purpose
   private closedLocally: boolean = false;
+  private closeEmitted: boolean = false;
   // Lines of a multi-line response ("520-..." up to "520 End of proposed usage.")
   private multilineResponse: { code: number; lines: string[] } | null = null;
   // Responses still owed by Asterisk for commands that already timed out
@@ -114,7 +115,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       }
       this.rejectQueuedCommands(closeError);
 
-      this.emit('close');
+      this.emitClose();
 
       // Attempt reconnection if not manually closed and not in dev mode
       if (!this.closedLocally && !DevModeManager.isDevMode &&
@@ -203,6 +204,13 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     if (!this.conn.destroyed) {
       this.conn.destroy();
     }
+  }
+
+  // Emits 'close' once, whether the peer or close() ended the connection
+  private emitClose(): void {
+    if (this.closeEmitted) return;
+    this.closeEmitted = true;
+    this.emit('close');
   }
 
   // Emits 'error' when someone listens for it. An EventEmitter throws on an
@@ -573,13 +581,18 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       }
       this.rejectQueuedCommands(new AGIConnectionError('Connection closed before the command was sent'));
 
-      // Clean up listeners
-      this.removeAllListeners();
-
       // Close the connection
       if (!this.conn.destroyed) {
         this.conn.destroy();
       }
+
+      // Listeners (a connection manager, for one) must learn about the
+      // close before they are removed; the socket's own close event comes
+      // too late for them.
+      this.emitClose();
+
+      // Clean up listeners
+      this.removeAllListeners();
 
       this.logger.connectionEvent('close', { connectionId: this.connectionId });
     } catch (error) {
