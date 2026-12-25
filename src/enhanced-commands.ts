@@ -42,10 +42,13 @@ export class EnhancedAGICommands {
     AGIValidator.validatePositiveNumber(silence, 'silence');
 
     const timeoutMs = timeout > 0 ? timeout * 1000 : timeout;
-    const beepFlag = beep ? 1 : 0;
+    // "BEEP" and "s=<seconds>" are keywords: Asterisk plays a beep for any
+    // other text in these positions, including "0".
+    const beepFlag = beep ? ' BEEP' : '';
+    const silenceFlag = silence > 0 ? ` s=${silence}` : '';
 
     return context.sendCommand(
-      `RECORD FILE ${quoteArgument(filename)} ${format} "${escapeDigits}" ${timeoutMs} ${offsetSamples} ${beepFlag} ${silence}`
+      `RECORD FILE ${quoteArgument(filename)} ${format} "${escapeDigits}" ${timeoutMs} ${offsetSamples}${beepFlag}${silenceFlag}`
     );
   }
 

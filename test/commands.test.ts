@@ -150,6 +150,23 @@ describe('sending commands over a real socket', () => {
       ]);
     });
 
+    it('sends BEEP and s= keywords from the enhanced recordFile', async () => {
+      session = await openSession();
+      const first = EnhancedAGICommands.recordFile(session.context, 'msg');
+      await session.waitForLines(1);
+      session.asterisk.write('200 result=0 (timeout) endpos=100\n');
+      await first;
+      const second = EnhancedAGICommands.recordFile(session.context, 'msg', 'wav', '#', 5, 0, true, 3);
+      await session.waitForLines(2);
+      session.asterisk.write('200 result=0 (timeout) endpos=100\n');
+      await second;
+
+      expect(session.received()).toBe(
+        'RECORD FILE "msg" wav "#" -1 0\n' +
+        'RECORD FILE "msg" wav "#" 5000 0 BEEP s=3\n'
+      );
+    });
+
     it('leaves out optional arguments that were not given', async () => {
       session = await openSession();
       const first = session.context.getFullVariable('FOO', undefined);

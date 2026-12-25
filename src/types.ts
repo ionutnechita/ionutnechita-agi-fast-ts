@@ -64,6 +64,9 @@ export interface AGICommand {
   command: string;
   params: number;
   paramRules?: Array<AGIParameterRule | null>;
+  // Builds the argument list itself, for commands whose optional arguments
+  // are keywords rather than positional values (RECORD FILE)
+  buildArgs?: (args: any[]) => string[];
 }
 
 export interface ContextOptions {

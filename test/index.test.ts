@@ -292,7 +292,12 @@ describe('Context', () => {
   describe('setMusic', () => {
     it('sends correct command', () => {
       context.setMusic(true);
-      expect(context.sent.join('')).toBe('SET MUSIC true\n');
+      expect(context.sent.join('')).toBe('SET MUSIC on\n');
+    });
+
+    it('turns music off', () => {
+      context.setMusic(false);
+      expect(context.sent.join('')).toBe('SET MUSIC off\n');
     });
   });
 
@@ -343,7 +348,25 @@ describe('Context', () => {
   describe('record file', () => {
     it('record', () => {
       context.recordFile('test', 'wav', '#', 10, 0, true, 2);
-      expect(context.sent.join('')).toBe('RECORD FILE test wav "#" 10 0 true 2000\n');
+      expect(context.sent.join('')).toBe('RECORD FILE test wav "#" 10 0 BEEP s=2\n');
+    });
+
+    // res_agi.c (handle_recordfile) plays a beep for any trailing argument
+    // that is not a number or "s=<seconds>", so nothing may be sent for
+    // beep=false, and omitted arguments must not shift the others.
+    it('sends only the optional arguments that apply', () => {
+      context.recordFile('test', 'wav', '#', 5000, 0, false, 0);
+      expect(context.sent.join('')).toBe('RECORD FILE test wav "#" 5000 0\n');
+    });
+
+    it('records without a time limit by default', () => {
+      context.recordFile('test', 'wav');
+      expect(context.sent.join('')).toBe('RECORD FILE test wav "#" -1\n');
+    });
+
+    it('sends beep and silence without an offset', () => {
+      context.recordFile('test', 'gsm', '*', 3000, undefined, true, 4);
+      expect(context.sent.join('')).toBe('RECORD FILE test gsm "*" 3000 BEEP s=4\n');
     });
   });
 
@@ -462,7 +485,12 @@ describe('Context', () => {
   describe('tddMode', () => {
     it('sends correct command', () => {
       context.tddMode(true);
-      expect(context.sent.join('')).toBe('TDD MODE true\n');
+      expect(context.sent.join('')).toBe('TDD MODE on\n');
+    });
+
+    it('turns TDD mode off', () => {
+      context.tddMode(false);
+      expect(context.sent.join('')).toBe('TDD MODE off\n');
     });
   });
 

@@ -854,7 +854,9 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     agiCommands.forEach((command) => {
       (this as any)[command.name] = (...args: any[]) => {
         let commandStr: string;
-        if (command.params > 0) {
+        if (command.buildArgs) {
+          commandStr = [command.command, ...command.buildArgs(args)].join(' ');
+        } else if (command.params > 0) {
           const preparedArgs = this.prepareArgs(args, command.paramRules, command.params);
           commandStr = command.command + ' ' + preparedArgs.join(' ');
         } else {

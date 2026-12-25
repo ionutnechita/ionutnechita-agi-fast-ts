@@ -64,7 +64,7 @@ const context = new AGIContext(socket, {
 ### Audio & Media
 - `streamFile(filename, escapeDigits?)` - Stream audio file
 - `controlStreamFile(filename, escapeDigits?, skipms?, ffchar?, rewchr?, pausechr?, offsetms?)` - Advanced audio streaming
-- `recordFile(filename, format?, escapeDigits?, timeout?, offsetSamples?, beep?, silence?)` - Record audio
+- `recordFile(filename, format?, escapeDigits?, timeout?, offsetSamples?, beep?, silence?)` - Record audio (`timeout` in milliseconds, -1 for no limit; `silence` in seconds)
 
 ### Speech Synthesis
 - `sayNumber(number, escapeDigits?)` - Say number

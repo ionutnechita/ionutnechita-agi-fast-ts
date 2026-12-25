@@ -9,6 +9,31 @@ import { AGICommand } from './types.js';
 export const quoteArgument = (value: string): string =>
   `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
+// SET MUSIC and TDD MODE take the words "on" and "off" (TDD MODE also "mate"
+// and "tdd"); Asterisk does not understand "true" and "false".
+const onOffArgument = (value: string): string =>
+  value === 'true' ? 'on' : value === 'false' ? 'off' : value;
+
+// RECORD FILE <filename> <format> <escape_digits> <timeout> [offset_samples] [BEEP] [s=silence]
+// Asterisk treats any trailing argument that is neither a number nor
+// "s=<seconds>" as a request for a beep, so the optional arguments are only
+// sent when they apply.
+const recordFileArguments = (args: any[]): string[] => {
+  const [filename, format, escapeDigits, timeout, offsetSamples, beep, silence] = args;
+  const given = (value: any) => value !== undefined && value !== null && value !== '';
+
+  const result = [
+    String(filename),
+    given(format) ? String(format) : 'wav',
+    quoteArgument(given(escapeDigits) ? String(escapeDigits) : '#'),
+    given(timeout) ? String(timeout) : '-1',
+  ];
+  if (given(offsetSamples)) result.push(String(offsetSamples));
+  if (beep && beep !== 'false') result.push('BEEP');
+  if (Number(silence) > 0) result.push(`s=${Number(silence)}`);
+  return result;
+};
+
 export const agiCommands: AGICommand[] = [
   {
     name: 'exec',
@@ -140,6 +165,11 @@ export const agiCommands: AGICommand[] = [
     name: 'setMusic',
     command: 'SET MUSIC',
     params: 1,
+    paramRules: [
+      {
+        prepare: onOffArgument,
+      },
+    ],
   },
   {
     name: 'setVariable',
@@ -191,6 +221,11 @@ export const agiCommands: AGICommand[] = [
     name: 'tddMode',
     command: 'TDD MODE',
     params: 1,
+    paramRules: [
+      {
+        prepare: onOffArgument,
+      },
+    ],
   },
   {
     name: 'noop',
@@ -206,20 +241,7 @@ export const agiCommands: AGICommand[] = [
     name: 'recordFile',
     command: 'RECORD FILE',
     params: 7,
-    paramRules: [
-      null,
-      null,
-      {
-        default: '#',
-        prepare: quoteArgument,
-      },
-      null,
-      null,
-      null,
-      {
-        prepare: (value: string) => String(Number(value) * 1000),
-      },
-    ],
+    buildArgs: recordFileArguments,
   },
   {
     name: 'sayNumber',
