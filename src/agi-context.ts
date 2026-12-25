@@ -34,6 +34,12 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private maxReconnectionAttempts: number = 3;
   private reconnectionDelay: number = 1000;
   private isReconnecting: boolean = false;
+  // Lines of a multi-line response ("520-..." up to "520 End of proposed usage.")
+  private multilineResponse: { code: number; lines: string[] } | null = null;
+
+  // Upper bound for data buffered while waiting for the end of a line or of
+  // the variable block; a peer that exceeds it is disconnected.
+  private static readonly MAX_BUFFER_LENGTH = 1024 * 1024;
 
   constructor(conn: Socket, options: ContextOptions = {}) {
     super();
@@ -80,7 +86,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         pending(streamError);
       }
 
-      this.emit('error', streamError);
+      this.emitError(streamError);
     });
 
     this.stream.on('close', () => {
@@ -88,10 +94,10 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       this.logger.connectionEvent('close', { connectionId: this.connectionId });
 
       // Cancel any pending command
+      const closeError = new AGIConnectionError('Connection closed unexpectedly');
       if (this.pending) {
         const pending = this.pending;
         this.pending = null;
-        const closeError = new AGIConnectionError('Connection closed unexpectedly');
         pending(closeError);
       }
 
@@ -114,14 +120,31 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       this.msg += buffer;
 
       if (this.state === AGIState.INIT) {
-        if (this.msg.indexOf('\n\n') < 0) return this.msg;
-        this.readVariables(this.msg);
-      } else if (this.state === AGIState.WAITING) {
-        if (this.msg.indexOf('\n') < 0) return this.msg;
-        this.readResponse(this.msg);
+        // The variable block ends with an empty line
+        const end = /\r?\n\r?\n/.exec(this.msg);
+        if (!end) {
+          this.checkBufferLength();
+          return this.msg;
+        }
+
+        const variables = this.msg.slice(0, end.index);
+        this.msg = this.msg.slice(end.index + end[0].length);
+        this.readVariables(variables);
       }
 
-      return '';
+      if (this.state === AGIState.WAITING) {
+        // Only complete lines are processed; the rest of the data stays in
+        // the buffer until its newline arrives in a later chunk.
+        let newline: number;
+        while ((newline = this.msg.indexOf('\n')) >= 0) {
+          const line = this.msg.slice(0, newline).replace(/\r$/, '');
+          this.msg = this.msg.slice(newline + 1);
+          this.readResponseLine(line);
+        }
+        this.checkBufferLength();
+      }
+
+      return this.msg;
     } catch (error) {
       const readError = new AGIError(
         'Failed to read from stream',
@@ -135,8 +158,46 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         }
       );
       this.logger.error('Stream read error', readError.details);
-      this.emit('error', readError);
+      this.emitError(readError);
       return this.msg;
+    }
+  }
+
+  // Disconnects a peer that keeps sending data without ever ending the line
+  private checkBufferLength(): void {
+    if (this.msg.length <= AGIContext.MAX_BUFFER_LENGTH) return;
+
+    const overflowError = new AGIError(
+      `AGI message too long: more than ${AGIContext.MAX_BUFFER_LENGTH} characters without a line end`,
+      undefined,
+      undefined,
+      { state: this.state, messageLength: this.msg.length, connectionId: this.connectionId }
+    );
+    this.logger.error('Message too long, closing connection', overflowError.details);
+
+    this.msg = '';
+    this.isConnected = false;
+
+    if (this.pending) {
+      const pending = this.pending;
+      this.pending = null;
+      pending(overflowError);
+    }
+    this.emitError(overflowError);
+
+    if (!this.conn.destroyed) {
+      this.conn.destroy();
+    }
+  }
+
+  // Emits 'error' when someone listens for it. An EventEmitter throws on an
+  // unhandled 'error' event, and here that would happen inside a socket
+  // callback and take the whole process down because of one bad connection.
+  private emitError(error: Error): void {
+    if (this.listenerCount('error') > 0) {
+      this.emit('error', error);
+    } else {
+      this.logger.debug('No listener for AGI context error', { error });
     }
   }
 
@@ -197,23 +258,40 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       );
 
       this.logger.error('Variable parsing error', variableError.details);
-      this.emit('error', variableError);
+      this.emitError(variableError);
     }
-  }
-
-  private readResponse(msg: string): void {
-    const lines = msg.split('\n');
-    lines.forEach((line: string) => {
-      this.readResponseLine(line);
-    });
   }
 
   private readResponseLine(line: string): void {
     if (!line || !line.trim()) return;
 
     try {
+      // Inside a multi-line response: collect lines until "<code> End of ..."
+      if (this.multilineResponse) {
+        const block = this.multilineResponse;
+        if (line.startsWith(`${block.code} `) || line.trim() === String(block.code)) {
+          this.multilineResponse = null;
+          this.deliverResponse({
+            code: block.code,
+            result: block.lines[0],
+            usage: block.lines.slice(1).join('\n')
+          });
+        } else {
+          block.lines.push(line.trim());
+        }
+        return;
+      }
+
+      // "520-Invalid command syntax.  Proper usage follows:" starts a
+      // multi-line response that ends with "520 End of proposed usage."
+      const multiline = /^(\d{3})-(.*)$/.exec(line);
+      if (multiline) {
+        this.multilineResponse = { code: parseInt(multiline[1]), lines: [multiline[2].trim()] };
+        return;
+      }
+
       // Handle both "200 result=0" and "511 Command Not Permitted..." formats
-      const parsed = /^(\d{3})(?:\s+(?:result=)?(.*))?$/.exec(line);
+      const parsed = /^(\d{3})(?:\s+(.*))?$/.exec(line);
 
       if (!parsed) {
         if (line.toLowerCase().includes('hangup') || line.toLowerCase().includes('sighup')) {
@@ -261,7 +339,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
           pending(parseError);
         }
 
-        this.emit('error', parseError);
+        this.emitError(parseError);
         return;
       }
 
@@ -286,50 +364,50 @@ export class AGIContext extends EventEmitter implements IAGIContext {
           pending(invalidCodeError);
         }
 
-        this.emit('error', invalidCodeError);
+        this.emitError(invalidCodeError);
         return;
       }
 
       // Parse the content after the code
       const content = (parsed[2] || '').trim();
-      let result = '';
-      let value: string | undefined;
+      const response: AGIResponse = { code, result: '' };
 
-      // Check if it's in "result=value(extra)" format
-      const resultMatch = /^result=([^(]*)(?:\((.*)\))?/.exec(content);
-      if (resultMatch) {
-        result = resultMatch[1].trim();
-        value = resultMatch[2];
-      } else if (content.includes('(') && content.includes(')') && !content.startsWith('result=')) {
+      if (content.startsWith('result=')) {
+        // "result=<result>[ (<value>)][ endpos=<offset>]". The value is taken
+        // up to the last closing parenthesis, so it may itself contain spaces
+        // and parentheses.
+        const rest = content.slice('result='.length);
+        const resultEnd = rest.search(/[\s(]/);
+        response.result = resultEnd < 0 ? rest : rest.slice(0, resultEnd);
+
+        let tail = resultEnd < 0 ? '' : rest.slice(resultEnd).trim();
+        const valueEnd = tail.lastIndexOf(')');
+        if (tail.startsWith('(') && valueEnd > 0) {
+          response.value = tail.slice(1, valueEnd);
+          tail = tail.slice(valueEnd + 1).trim();
+        }
+
+        const endpos = /(?:^|\s)endpos=(\d+)/.exec(tail);
+        if (endpos) {
+          response.endpos = parseInt(endpos[1]);
+        }
+      } else if (content.includes('(') && content.includes(')')) {
         // Handle cases like "1(timeout)" when not prefixed with result=
         const directMatch = /^([^(]*)(?:\((.*)\))?/.exec(content);
         if (directMatch) {
-          result = directMatch[1].trim();
-          value = directMatch[2];
+          response.result = directMatch[1].trim();
+          if (directMatch[2]) {
+            response.value = directMatch[2];
+          }
         } else {
-          result = content;
+          response.result = content;
         }
       } else {
         // It's a direct message format like "Command Not Permitted on a dead channel"
-        result = content;
+        response.result = content;
       }
 
-      const response: AGIResponse = {
-        code,
-        result,
-      };
-
-      if (value) {
-        response.value = value;
-      }
-
-      if (this.pending) {
-        const pending = this.pending;
-        this.pending = null;
-        pending(null, response);
-      }
-
-      this.emit('response', response);
+      this.deliverResponse(response);
 
     } catch (error) {
       const processingError = new AGIError(
@@ -351,8 +429,19 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         pending(processingError);
       }
 
-      this.emit('error', processingError);
+      this.emitError(processingError);
     }
+  }
+
+  // Hands a complete response to the command that is waiting for it
+  private deliverResponse(response: AGIResponse): void {
+    if (this.pending) {
+      const pending = this.pending;
+      this.pending = null;
+      pending(null, response);
+    }
+
+    this.emit('response', response);
   }
 
   private setState(state: AGIState): void {
@@ -366,7 +455,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         if (cb) {
           cb(connectionError);
         } else {
-          this.emit('error', connectionError);
+          this.emitError(connectionError);
         }
         return;
       }
@@ -388,7 +477,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
             this.pending = null;
             cb(writeError);
           } else {
-            this.emit('error', writeError);
+            this.emitError(writeError);
           }
         }
       });
@@ -406,7 +495,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       if (cb) {
         cb(sendError);
       } else {
-        this.emit('error', sendError);
+        this.emitError(sendError);
       }
     }
   }

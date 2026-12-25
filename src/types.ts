@@ -13,6 +13,8 @@ export interface AGIResponse {
   code: number;
   result: string;
   value?: string;
+  endpos?: number; // Playback position in samples ("endpos=") reported by STREAM FILE, RECORD FILE, ...
+  usage?: string; // Usage text of a multi-line 520 "Invalid command syntax" response
   timestamp?: number;
   command?: string;
   isDeadChannel?: boolean; // Indicates if the response was from a dead channel (code 511)
