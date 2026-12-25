@@ -674,7 +674,9 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         if (err) {
           this.logger.commandError(command, err, retries + 1);
 
-          if (retries < this.maxRetries) {
+          // Once the connection is gone a retry can only fail, and waiting
+          // for it would keep the caller from learning about the hangup.
+          if (retries < this.maxRetries && this.isConnected) {
             this.logger.debug(`Retrying command due to error in ${this.retryDelay}ms`, {
               command,
               error: err.message,

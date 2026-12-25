@@ -69,6 +69,20 @@ describe('sending commands over a real socket', () => {
     });
   });
 
+  describe('connection loss', () => {
+    it('rejects the running command at once instead of waiting for a retry', async () => {
+      session = await openSession({ maxRetries: 3, retryDelay: 3000 });
+      const running = session.context.noop().catch((error) => error);
+
+      await session.waitForLines(1);
+      session.asterisk.destroy();
+
+      const outcome = await Promise.race([running, sleep(1000).then(() => 'still waiting')]);
+      expect(outcome.name).toBe('AGIConnectionError');
+      expect(outcome.message).toBe('Connection closed unexpectedly');
+    });
+  });
+
   describe('timeouts', () => {
     it('does not send a timed out command again', async () => {
       session = await openSession({ commandTimeout: 60, maxRetries: 3, retryDelay: 10 });
