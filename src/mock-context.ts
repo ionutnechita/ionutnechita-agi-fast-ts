@@ -36,8 +36,8 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
 
   public async sendCommand(command: string): Promise<AGIResponse> {
     // Same rule as the real context: a command is exactly one line
-    if (typeof command !== 'string' || /[\r\n]/.test(command)) {
-      throw new AGIValidationError('command', command, 'a single line without line breaks');
+    if (typeof command !== 'string' || /[\r\n\0]/.test(command)) {
+      throw new AGIValidationError('command', command, 'a single line without line breaks or NUL characters');
     }
 
     // Always use mock responses

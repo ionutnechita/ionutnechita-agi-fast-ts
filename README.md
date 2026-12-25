@@ -177,7 +177,8 @@ response the usage text sent by Asterisk is in
   awaiting them is safe: they are queued in call order.
 - A command or argument containing a line break is rejected with
   `AGIValidationError`, because it would be executed by Asterisk as a second
-  command. Do not pass untrusted text to `exec()` or `sendCommand()` without
+  command. A NUL character is rejected the same way, because Asterisk would
+  drop everything after it. Do not pass untrusted text to `exec()` or `sendCommand()` without
   checking it for other characters that matter to the dialplan application
   you call.
 - Arguments that the library quotes (for example the value of `setVariable`,

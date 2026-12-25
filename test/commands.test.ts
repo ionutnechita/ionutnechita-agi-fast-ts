@@ -116,6 +116,24 @@ describe('sending commands over a real socket', () => {
   });
 
   describe('argument safety', () => {
+    it('refuses a command containing a NUL character', async () => {
+      session = await openSession();
+
+      const error: any = await session.context.setVariable('FOO', 'x\0y').catch((e) => e);
+      expect(error.name).toBe('AGIValidationError');
+      const raw: any = await session.context.sendCommand('NOOP x\0y').catch((e) => e);
+      expect(raw.name).toBe('AGIValidationError');
+      const enhanced: any = await EnhancedAGICommands.setVariable(session.context, 'FOO', 'x\0y').catch((e) => e);
+      expect(enhanced.name).toBe('AGIValidationError');
+
+      // Nothing reached the socket, and the context is still usable.
+      const promise = session.context.noop();
+      await session.waitForLines(1);
+      session.asterisk.write('200 result=0\n');
+      await promise;
+      expect(session.received()).toBe('NOOP\n');
+    });
+
     it('refuses a command containing a line break', async () => {
       session = await openSession();
 
@@ -362,6 +380,12 @@ describe('MockAGIContext', () => {
   it('refuses a command containing a line break, like the real context', async () => {
     const context = new MockAGIContext();
     const error: any = await context.setVariable('FOO', 'x\nHANGUP').catch((e) => e);
+    expect(error.name).toBe('AGIValidationError');
+  });
+
+  it('refuses a command containing a NUL character, like the real context', async () => {
+    const context = new MockAGIContext();
+    const error: any = await context.setVariable('FOO', 'x\0y').catch((e) => e);
     expect(error.name).toBe('AGIValidationError');
   });
 

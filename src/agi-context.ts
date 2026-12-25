@@ -574,9 +574,10 @@ export class AGIContext extends EventEmitter implements IAGIContext {
 
   public async sendCommand(command: string, retries = 0): Promise<AGIResponse> {
     // A line break would end the command early and make Asterisk run the
-    // rest of the text as a second command.
-    if (typeof command !== 'string' || /[\r\n]/.test(command)) {
-      throw new AGIValidationError('command', command, 'a single line without line breaks');
+    // rest of the text as a second command. Asterisk handles the line as a
+    // C string, so a NUL character would silently cut the command short.
+    if (typeof command !== 'string' || /[\r\n\0]/.test(command)) {
+      throw new AGIValidationError('command', command, 'a single line without line breaks or NUL characters');
     }
 
     if (!this.isConnected && !DevModeManager.isMockMode) {
