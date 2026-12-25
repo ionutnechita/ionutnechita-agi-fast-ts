@@ -3,6 +3,7 @@ import { connect } from 'net';
 import { openSession, Session, sleep, AGI_VARIABLES } from './helpers';
 import { AGIServer } from '../src/agi-server';
 import { AGIContext } from '../src/agi-context';
+import { AGIConnectionManager } from '../src/connection-manager';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
 import { MockAGIContext } from '../src/mock-context';
 
@@ -273,6 +274,39 @@ describe('AGIServer over a real socket', () => {
     expect((seen as any).commandTimeout).toBe(1234);
     expect((seen as any).maxRetries).toBe(0);
     expect((seen as any).retryDelay).toBe(7);
+  });
+});
+
+describe('AGIConnectionManager', () => {
+  it('stops its cleanup timer when destroyed', () => {
+    const manager = new AGIConnectionManager(10, 1000);
+    const timer = (manager as any).cleanupTimer;
+    expect(timer.hasRef()).toBe(false);
+
+    const original = globalThis.clearInterval;
+    const cleared: unknown[] = [];
+    globalThis.clearInterval = ((handle: unknown) => { cleared.push(handle); return original(handle as any); }) as any;
+    try {
+      manager.destroy();
+    } finally {
+      globalThis.clearInterval = original;
+    }
+
+    expect(cleared).toEqual([timer]);
+  });
+
+  it('tracks added and closed connections', async () => {
+    const manager = new AGIConnectionManager(1, 1000);
+    const context = new MockAGIContext();
+
+    manager.addConnection('a', context);
+    expect(manager.getStats().active).toBe(1);
+    expect(() => manager.addConnection('b', new MockAGIContext())).toThrow('Maximum connections (1) reached');
+
+    context.emit('close');
+    expect(manager.getStats().active).toBe(0);
+    expect(manager.getConnection('a')).toBeUndefined();
+    manager.destroy();
   });
 });
 

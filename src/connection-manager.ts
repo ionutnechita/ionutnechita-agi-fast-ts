@@ -22,14 +22,24 @@ export class AGIConnectionManager extends EventEmitter {
   private responseTimes: number[] = [];
   private maxConnections: number;
   private connectionTimeout: number;
+  private cleanupTimer: ReturnType<typeof setInterval>;
 
   constructor(maxConnections: number = 100, connectionTimeout: number = 300000) { // 5 min default
     super();
     this.maxConnections = maxConnections;
     this.connectionTimeout = connectionTimeout;
 
-    // Cleanup inactive connections every minute
-    setInterval(() => this.cleanupConnections(), 60000);
+    // Cleanup inactive connections every minute. The timer must not keep the
+    // process alive on its own once everything else has finished.
+    this.cleanupTimer = setInterval(() => this.cleanupConnections(), 60000);
+    this.cleanupTimer.unref?.();
+  }
+
+  /**
+   * Stops the periodic cleanup. Call it when the manager is no longer needed.
+   */
+  public destroy(): void {
+    clearInterval(this.cleanupTimer);
   }
 
   public addConnection(id: string, context: AGIContext): void {
