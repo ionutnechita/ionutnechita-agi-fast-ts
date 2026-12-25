@@ -11,7 +11,7 @@ import {
   AGIParameterRule
 } from './types';
 import { agiCommands } from './commands';
-import { AGIError, AGITimeoutError, AGICommandError, AGIConnectionError } from './agi-errors';
+import { AGIError, AGITimeoutError, AGICommandError, AGIConnectionError, AGIValidationError } from './agi-errors';
 import { AGILogger, LogLevel } from './logger';
 import { DevModeManager, AGIMockResponses } from './dev-utils';
 
@@ -36,6 +36,15 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private isReconnecting: boolean = false;
   // Lines of a multi-line response ("520-..." up to "520 End of proposed usage.")
   private multilineResponse: { code: number; lines: string[] } | null = null;
+  // Responses still owed by Asterisk for commands that already timed out
+  private orphanedResponses: number = 0;
+  // Commands waiting for the running command to finish
+  private queue: Array<{
+    command: string;
+    resolve: (response: AGIResponse) => void;
+    reject: (error: Error) => void;
+  }> = [];
+  private busy: boolean = false;
 
   // Upper bound for data buffered while waiting for the end of a line or of
   // the variable block; a peer that exceeds it is disconnected.
@@ -85,6 +94,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         this.pending = null;
         pending(streamError);
       }
+      this.rejectQueuedCommands(streamError);
 
       this.emitError(streamError);
     });
@@ -100,6 +110,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         this.pending = null;
         pending(closeError);
       }
+      this.rejectQueuedCommands(closeError);
 
       this.emit('close');
 
@@ -183,6 +194,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       this.pending = null;
       pending(overflowError);
     }
+    this.rejectQueuedCommands(overflowError);
     this.emitError(overflowError);
 
     if (!this.conn.destroyed) {
@@ -199,6 +211,12 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     } else {
       this.logger.debug('No listener for AGI context error', { error });
     }
+  }
+
+  private rejectQueuedCommands(error: Error): void {
+    const queued = this.queue;
+    this.queue = [];
+    queued.forEach((entry) => entry.reject(error));
   }
 
   private readVariables(msg: string): void {
@@ -435,6 +453,18 @@ export class AGIContext extends EventEmitter implements IAGIContext {
 
   // Hands a complete response to the command that is waiting for it
   private deliverResponse(response: AGIResponse): void {
+    // Asterisk answers every command, in order. A command that timed out on
+    // our side still gets its response later; it must not be mistaken for the
+    // response to the command that was sent after it.
+    if (this.orphanedResponses > 0) {
+      this.orphanedResponses--;
+      this.logger.debug('Discarding late response to a timed out command', {
+        response,
+        connectionId: this.connectionId
+      });
+      return;
+    }
+
     if (this.pending) {
       const pending = this.pending;
       this.pending = null;
@@ -512,6 +542,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         const closeError = new AGIConnectionError('Connection closed during pending operation');
         pending(closeError);
       }
+      this.rejectQueuedCommands(new AGIConnectionError('Connection closed before the command was sent'));
 
       // Clean up listeners
       this.removeAllListeners();
@@ -538,6 +569,12 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   }
 
   public async sendCommand(command: string, retries = 0): Promise<AGIResponse> {
+    // A line break would end the command early and make Asterisk run the
+    // rest of the text as a second command.
+    if (typeof command !== 'string' || /[\r\n]/.test(command)) {
+      throw new AGIValidationError('command', command, 'a single line without line breaks');
+    }
+
     if (!this.isConnected && !DevModeManager.isMockMode) {
       const error = new AGIConnectionError('Connection is closed');
       if (!DevModeManager.shouldSuppressTimeouts()) {
@@ -546,22 +583,51 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       throw error;
     }
 
-    // Check if we've detected a dead channel (common after hangup)
-    if (this.variables.agi_channel && this.state === AGIState.WAITING &&
-      command !== 'NOOP' && retries === 0) {
-      // Allow health check commands but warn about others after hangup events
-      this.logger.debug('Sending command after potential hangup', {
-        command,
-        channel: this.variables.agi_channel,
-        connectionId: this.connectionId
-      });
-    }
-
     // Handle mock mode
     if (DevModeManager.isMockMode) {
       return this.handleMockCommand(command);
     }
 
+    // A retry belongs to the command that currently owns the channel
+    if (retries > 0) {
+      return this.executeCommand(command, retries);
+    }
+
+    // AGI is strictly one command, one response. A command issued while
+    // another one is running waits for its turn instead of replacing it.
+    if (this.busy) {
+      return new Promise<AGIResponse>((resolve, reject) => {
+        this.queue.push({ command, resolve, reject });
+      });
+    }
+
+    this.busy = true;
+    try {
+      return await this.executeCommand(command, 0);
+    } finally {
+      this.runNextCommand();
+    }
+  }
+
+  private runNextCommand(): void {
+    const next = this.queue.shift();
+    if (!next) {
+      this.busy = false;
+      return;
+    }
+
+    if (!this.isConnected) {
+      next.reject(new AGIConnectionError('Connection is closed'));
+      this.runNextCommand();
+      return;
+    }
+
+    this.executeCommand(next.command, 0)
+      .then(next.resolve, next.reject)
+      .finally(() => this.runNextCommand());
+  }
+
+  private executeCommand(command: string, retries: number): Promise<AGIResponse> {
     // Log command being sent (only in debug mode to reduce noise)
     if (this.debug) {
       this.logger.commandSent(command, retries + 1);
@@ -572,6 +638,11 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         if (this.pending) {
           this.pending = null;
 
+          // The command is not sent again: Asterisk is still executing it (a
+          // long prompt, a Dial, ...) and would run it a second time. Its
+          // response will arrive eventually and must be skipped.
+          this.orphanedResponses++;
+
           // Only log timeouts in debug mode or if explicitly requested
           if (!DevModeManager.shouldSuppressTimeouts()) {
             this.logger.commandTimeout(command, this.commandTimeout, retries + 1);
@@ -579,36 +650,17 @@ export class AGIContext extends EventEmitter implements IAGIContext {
 
           const error = new AGITimeoutError(command, this.commandTimeout);
 
-          if (retries < this.maxRetries) {
-            if (!DevModeManager.shouldSuppressTimeouts()) {
-              this.logger.debug(`Retrying command in ${this.retryDelay}ms`, {
-                command,
-                attempt: retries + 2,
-                maxRetries: this.maxRetries
-              });
-            }
-
-            setTimeout(() => {
-              this.sendCommand(command, retries + 1)
-                .then(resolve)
-                .catch(reject);
-            }, this.retryDelay);
+          if (DevModeManager.isDevMode && DevModeManager.shouldSuppressTimeouts()) {
+            // In dev mode, mark the error so that it can be told apart
+            error.isDevelopmentTimeout = true;
           } else {
-            // In dev mode, provide a more user-friendly error
-            if (DevModeManager.isDevMode && DevModeManager.shouldSuppressTimeouts()) {
-              // Silently fail with a special error that can be caught
-              const devError = new AGITimeoutError(command, this.commandTimeout);
-              devError.isDevelopmentTimeout = true;
-              reject(devError);
-            } else {
-              this.logger.error('Command failed after all retries', {
-                command,
-                totalAttempts: retries + 1,
-                error: error.toString()
-              });
-              reject(error);
-            }
+            this.logger.error('Command timed out', {
+              command,
+              totalAttempts: retries + 1,
+              error: error.toString()
+            });
           }
+          reject(error);
         }
       }, this.commandTimeout);
 
@@ -764,24 +816,33 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     return new Promise((resolve, reject) => {
       const eventTimeout = timeout || 30000; // 30 second default timeout
 
+      // Whichever happens first removes the other listeners and the timer,
+      // so repeated calls do not pile up listeners on the context.
+      const cleanup = () => {
+        clearTimeout(timeoutId);
+        this.off(event, eventHandler);
+        this.off('error', errorHandler);
+      };
+
       const timeoutId = setTimeout(() => {
-        const timeoutError = new AGITimeoutError(`Event '${event}' timeout`, eventTimeout);
-        reject(timeoutError);
+        cleanup();
+        reject(new AGITimeoutError(`Event '${event}' timeout`, eventTimeout));
       }, eventTimeout);
 
       const eventHandler = (data: any) => {
-        clearTimeout(timeoutId);
+        cleanup();
         resolve(data);
       };
 
-      this.once(event, eventHandler);
-
-      // Clean up on error
-      this.once('error', (error) => {
-        clearTimeout(timeoutId);
-        this.off(event, eventHandler);
+      const errorHandler = (error: Error) => {
+        cleanup();
         reject(error);
-      });
+      };
+
+      this.once(event, eventHandler);
+      if (event !== 'error') {
+        this.once('error', errorHandler);
+      }
     });
   }
 
@@ -806,7 +867,9 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     count?: number
   ): string[] {
     if (!argsRules || !count) {
-      return args.map(arg => String(arg));
+      // Optional arguments that were not given are left out instead of being
+      // sent as the text "undefined"
+      return args.filter(arg => arg !== undefined && arg !== null).map(arg => String(arg));
     }
 
     return new Array(count).fill(null).map((_, i) => {
