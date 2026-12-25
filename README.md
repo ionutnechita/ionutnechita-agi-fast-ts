@@ -6,18 +6,32 @@ Modern, high-performance TypeScript implementation of AGI (Asterisk Gateway Inte
 
 - 🔷 **Full TypeScript support** with comprehensive type definitions
 - ⚡ **Modern Promise-based API** with async/await support
-- 🛡️ **Enhanced error handling** with dead channel detection and automatic recovery
-- 🔄 **Robust connection management** with reconnection logic
-- 🧪 **Complete test coverage** (73+ tests)
+- 🛡️ **Enhanced error handling** with dead channel detection and typed errors
+- 🔄 **Strict command sequencing**: commands are queued and sent one at a time
+- 🧪 **Tested against real sockets** (109 tests)
 - 📦 **Built with Bun** for lightning-fast development and testing
 - 🎯 **Parameter preparation** with default values and formatters
 - 🌐 **Configurable host binding** for flexible deployment
 
 ## Installation
 
+To work on the library itself, clone the repository and install the
+development dependencies:
+
 ```bash
 bun install
 ```
+
+To use it from another project, add it as a dependency (for example
+`bun add github:ionutnechita/ionutnechita-agi-fast-ts`) and import from
+`@ionutnechita/agi-fast-ts`. Under Bun the TypeScript sources are used
+directly. Node.js (18 or newer) loads the ES module bundle in `dist/`, which
+is not kept in git: it is produced by `bun run build` and is part of a packed
+or published package, so a Node project installing straight from git has to
+run the build in the installed package first.
+
+The examples below import from `./src/index`, as you would inside this
+repository; in another project import from `@ionutnechita/agi-fast-ts`.
 
 ## Usage
 
@@ -57,9 +71,39 @@ const agi = new AGIServer(handler, {
   port: 8090,           // Port to bind to (default: 8090)
   host: '0.0.0.0',      // Host address to bind (default: 'localhost')
   debug: true,          // Enable debug logging (default: false)
-  logger: true          // Enable structured logging (default: false)
+  logger: true,         // Enable structured logging (default: false)
+  commandTimeout: 60000 // How long to wait for a command's response, in ms
 });
 ```
+
+`maxRetries` and `retryDelay` can be set the same way. A handler may be an
+`async` function. If it throws or rejects, the server emits `handlerError`
+(with the error and the context) and closes that connection; without a
+listener the error is written to `console.error`.
+
+### Timeouts and development mode
+
+The default command timeout depends on the environment:
+
+| Environment | Default `commandTimeout` |
+| --- | --- |
+| `NODE_ENV` unset, `development` or `dev`, or `AGI_DEV_MODE` set | 2000 ms |
+| anything else (for example `NODE_ENV=production`) | 30000 ms |
+
+The timeout covers the whole execution of a command in Asterisk, so
+`streamFile` of a long prompt or `dial` need a timeout longer than the audio
+or the ring time. **Set `NODE_ENV=production`, the `commandTimeout` option or
+the `AGI_COMMAND_TIMEOUT` environment variable (milliseconds) when talking to
+a real Asterisk**; the 2 second development default is only suitable for
+trying things out.
+
+A command that times out rejects with `AGITimeoutError`. It is not sent
+again, because Asterisk is still executing it; its late response is discarded
+when it arrives.
+
+Other environment variables: `AGI_MOCK_MODE` makes every command return a
+simulated response and closes incoming connections, `AGI_SHOW_TIMEOUTS` logs
+timeouts in development mode.
 
 ## Development Commands
 
@@ -108,6 +152,38 @@ All AGI commands are fully typed and available:
 - `databaseDel(family, key)` - Delete database entry
 
 ### And many more...
+
+### Responses
+
+Every command resolves with an `AGIResponse`:
+
+```typescript
+const response = await context.getVariable('CALLERID(num)');
+response.code;    // 200
+response.result;  // '1' (the text after "result=")
+response.value;   // '1000' (the text in parentheses, if any)
+response.endpos;  // playback position, for commands that report "endpos="
+```
+
+Responses with a code of 400 or above reject with `AGICommandError`
+(`error.code`, `error.command`), except "511 ... dead channel", which resolves
+with `response.isDeadChannel === true`. For a "520 Invalid command syntax"
+response the usage text sent by Asterisk is in
+`error.details.response.usage`.
+
+### Command arguments
+
+- Commands are sent strictly one at a time. Calling several commands without
+  awaiting them is safe: they are queued in call order.
+- A command or argument containing a line break is rejected with
+  `AGIValidationError`, because it would be executed by Asterisk as a second
+  command. Do not pass untrusted text to `exec()` or `sendCommand()` without
+  checking it for other characters that matter to the dialplan application
+  you call.
+- Arguments that the library quotes (for example the value of `setVariable`,
+  the file name of `streamFile`, the message of `verbose`) have quotes and
+  backslashes escaped. Other arguments are sent as given and are split on
+  spaces by Asterisk.
 
 ## Asterisk Configuration
 
@@ -168,7 +244,9 @@ Run tests to verify functionality:
 bun test
 ```
 
-All 73+ tests pass, ensuring reliable AGI command handling and error recovery.
+The suite covers command formatting and, over real loopback TCP connections,
+response parsing, partial frames, hangups, timeouts and command queueing.
+GitHub Actions runs the type check, the tests and the build on every push.
 
 ## Architecture
 
@@ -179,7 +257,10 @@ All 73+ tests pass, ensuring reliable AGI command handling and error recovery.
 - `src/commands.ts` - All 47 AGI command definitions with parameter rules
 - `src/agi-errors.ts` - Comprehensive error classes
 - `src/logger.ts` - Structured logging system
-- `test/` - Comprehensive test suite with 73+ tests
+- `src/enhanced-commands.ts` - Command helpers with argument validation
+- `src/connection-manager.ts` - Optional registry of active contexts
+- `src/mock-context.ts` - Context that answers with simulated responses
+- `test/` - Test suite (`bun test`)
 
 ## Error Handling
 

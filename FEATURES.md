@@ -41,8 +41,8 @@ const agi = new AGIServer(handler, {
 ```typescript
 const context = new AGIContext(socket, {
   debug: false,                  // Debug mode
-  commandTimeout: 5000,          // Command timeout in ms (default: 5000/2000)
-  maxRetries: 3,                 // Max retry attempts (default: 3)
+  commandTimeout: 5000,          // Command timeout in ms (default: 30000, or 2000 in development mode)
+  maxRetries: 3,                 // Max retries after a failed write (default: 3); timeouts are not retried
   retryDelay: 1000,             // Delay between retries (default: 1000ms)
   maxReconnectionAttempts: 3,   // Max reconnection attempts (default: 3)
   reconnectionDelay: 1000       // Delay between reconnections (default: 1000ms)
@@ -120,7 +120,7 @@ const context = new AGIContext(socket, {
 ## 🧪 Testing & Quality Assurance
 
 ### Test Coverage
-- **73+ Unit Tests**: Comprehensive test coverage
+- **100+ Tests**: Command formatting, protocol parsing and real-socket sessions
 - **Integration Tests**: Real AGI protocol testing
 - **Error Scenario Testing**: All error conditions covered
 - **Performance Tests**: Timeout and retry logic validation
