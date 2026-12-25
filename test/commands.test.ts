@@ -264,10 +264,14 @@ describe('AGIServer over a real socket', () => {
 
   it('passes command options on to its contexts', async () => {
     let seen: AGIContext | undefined;
-    const port = await start(new AGIServer((context) => {
-      seen = context as unknown as AGIContext;
+    // Typing the argument as the exported class, as the README does, must compile.
+    const handler = (context: AGIContext) => {
+      seen = context;
       context.close();
-    }, { port: 0, host: '127.0.0.1', commandTimeout: 1234, maxRetries: 0, retryDelay: 7 }));
+    };
+    const port = await start(new AGIServer(handler, {
+      port: 0, host: '127.0.0.1', commandTimeout: 1234, maxRetries: 0, retryDelay: 7
+    }));
 
     await call(port);
 

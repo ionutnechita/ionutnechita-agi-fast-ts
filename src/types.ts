@@ -76,7 +76,12 @@ export interface ContextOptions {
   reconnectionDelay?: number; // milliseconds
 }
 
-export type AGIHandler = (context: AGIContext) => void | Promise<void>;
+// Declared as a method so that parameters are checked bivariantly: a handler
+// may type its argument as this interface or as the AGIContext class that
+// the server actually passes in.
+export type AGIHandler = {
+  handler(context: AGIContext): void | Promise<void>;
+}['handler'];
 
 export interface AGIContext {
   // Properties
