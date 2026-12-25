@@ -2,11 +2,33 @@
   "name": "@ionutnechita/agi-fast-ts",
   "version": "1.0.1",
   "description": "High-performance TypeScript AGI server for Asterisk with enhanced error handling and comprehensive command support",
+  "type": "module",
   "main": "dist/index.js",
+  "module": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "bun": "./src/index.ts",
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md",
+    "FEATURES.md"
+  ],
+  "engines": {
+    "node": ">=18",
+    "bun": ">=1.1"
+  },
   "scripts": {
     "dev": "bun run --watch src/enhanced-example.ts",
-    "build": "bun build src/index.ts --outdir dist --target node",
+    "build": "bun build src/index.ts --outdir dist --target node --format esm && tsc -p tsconfig.build.json",
+    "prepublishOnly": "bun run type-check && bun test && bun run build",
     "type-check": "tsc --noEmit",
     "test": "bun test",
     "test:watch": "bun test --watch",
