@@ -1,6 +1,7 @@
 import { describe, it, expect, afterEach } from 'bun:test';
 import { openSession, Session, sleep } from './helpers';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
+import { MockAGIContext } from '../src/mock-context';
 
 describe('sending commands over a real socket', () => {
   let session: Session;
@@ -117,6 +118,34 @@ describe('sending commands over a real socket', () => {
       expect(session.received()).toBe('NOOP\n');
     });
 
+    it('escapes quotes and backslashes inside quoted arguments', async () => {
+      session = await openSession();
+      const answer = async (lines: number) => {
+        await session.waitForLines(lines);
+        session.asterisk.write('200 result=1\n');
+      };
+
+      const first = session.context.setVariable('FOO', 'say "hi" now');
+      await answer(1);
+      await first;
+      const second = session.context.setVariable('FOO', 'C:\\dir\\');
+      await answer(2);
+      await second;
+      const third = session.context.streamFile('my "file"', '#');
+      await answer(3);
+      await third;
+      const fourth = EnhancedAGICommands.setVariable(session.context, 'FOO', 'a\\"b');
+      await answer(4);
+      await fourth;
+
+      expect(session.received().split('\n').slice(0, 4)).toEqual([
+        'SET VARIABLE FOO "say \\"hi\\" now"',
+        'SET VARIABLE FOO "C:\\\\dir\\\\"',
+        'STREAM FILE "my \\"file\\"" "#"',
+        'SET VARIABLE FOO "a\\\\\\"b"'
+      ]);
+    });
+
     it('leaves out optional arguments that were not given', async () => {
       session = await openSession();
       const first = session.context.getFullVariable('FOO', undefined);
@@ -155,5 +184,21 @@ describe('sending commands over a real socket', () => {
       expect(context.listenerCount('error')).toBe(before);
       expect(context.listenerCount('custom')).toBe(0);
     });
+  });
+});
+
+describe('MockAGIContext', () => {
+  it('refuses a command containing a line break, like the real context', async () => {
+    const context = new MockAGIContext();
+    const error: any = await context.setVariable('FOO', 'x\nHANGUP').catch((e) => e);
+    expect(error.name).toBe('AGIValidationError');
+  });
+
+  it('answers commands with mock responses', async () => {
+    const context = new MockAGIContext();
+    const response = await context.getVariable('FOO');
+    expect(response.code).toBe(200);
+    expect(response.value).toBe('mock_value');
+    expect(response.command).toBe('GET VARIABLE FOO');
   });
 });

@@ -1,6 +1,7 @@
 import { AGIContext as IAGIContext } from './types';
 import { AGIValidator, AUDIO_FORMATS } from './validation';
 import { AGIResponse } from './types';
+import { quoteArgument } from './commands';
 
 export class EnhancedAGICommands {
 
@@ -16,7 +17,7 @@ export class EnhancedAGICommands {
     AGIValidator.validateFilename(filename, 'filename');
     AGIValidator.validateEscapeDigits(escapeDigits, 'escapeDigits');
 
-    return context.sendCommand(`STREAM FILE "${filename}" "${escapeDigits}"`);
+    return context.sendCommand(`STREAM FILE ${quoteArgument(filename)} "${escapeDigits}"`);
   }
 
   /**
@@ -44,7 +45,7 @@ export class EnhancedAGICommands {
     const beepFlag = beep ? 1 : 0;
 
     return context.sendCommand(
-      `RECORD FILE "${filename}" ${format} "${escapeDigits}" ${timeoutMs} ${offsetSamples} ${beepFlag} ${silence}`
+      `RECORD FILE ${quoteArgument(filename)} ${format} "${escapeDigits}" ${timeoutMs} ${offsetSamples} ${beepFlag} ${silence}`
     );
   }
 
@@ -76,7 +77,7 @@ export class EnhancedAGICommands {
     AGIValidator.validateTimeout(timeout, 'timeout');
     AGIValidator.validatePositiveNumber(maxDigits, 'maxDigits');
 
-    return context.sendCommand(`GET DATA "${filename}" ${timeout} ${maxDigits}`);
+    return context.sendCommand(`GET DATA ${quoteArgument(filename)} ${timeout} ${maxDigits}`);
   }
 
   /**
@@ -91,10 +92,8 @@ export class EnhancedAGICommands {
     AGIValidator.validateString(name, 'name');
     AGIValidator.validateString(value, 'value');
 
-    // Escape quotes in value
-    const escapedValue = value.replace(/"/g, '\\"');
-
-    return context.sendCommand(`SET VARIABLE ${name} "${escapedValue}"`);
+    // Quotes and backslashes in the value are escaped
+    return context.sendCommand(`SET VARIABLE ${name} ${quoteArgument(value)}`);
   }
 
   /**

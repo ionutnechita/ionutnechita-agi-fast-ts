@@ -1,5 +1,14 @@
 import { AGICommand } from './types';
 
+/**
+ * Wraps a value in double quotes for use as one AGI command argument.
+ * Asterisk treats a backslash as an escape character and a double quote as
+ * the end of the argument, so both are escaped; otherwise a value containing
+ * a quote would be split into several arguments.
+ */
+export const quoteArgument = (value: string): string =>
+  `"${String(value).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
+
 export const agiCommands: AGICommand[] = [
   {
     name: 'exec',
@@ -88,7 +97,7 @@ export const agiCommands: AGICommand[] = [
     paramRules: [
       null,
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -139,7 +148,7 @@ export const agiCommands: AGICommand[] = [
     paramRules: [
       null,
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -154,7 +163,7 @@ export const agiCommands: AGICommand[] = [
     params: 1,
     paramRules: [
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -174,7 +183,7 @@ export const agiCommands: AGICommand[] = [
     params: 2,
     paramRules: [
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -202,7 +211,7 @@ export const agiCommands: AGICommand[] = [
       null,
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
       null,
       null,
@@ -220,7 +229,7 @@ export const agiCommands: AGICommand[] = [
       null,
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -232,7 +241,7 @@ export const agiCommands: AGICommand[] = [
       null,
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -244,7 +253,7 @@ export const agiCommands: AGICommand[] = [
       null,
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -256,7 +265,7 @@ export const agiCommands: AGICommand[] = [
       null,
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -267,7 +276,7 @@ export const agiCommands: AGICommand[] = [
     paramRules: [
       null,
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -278,7 +287,7 @@ export const agiCommands: AGICommand[] = [
     paramRules: [
       null,
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -289,7 +298,7 @@ export const agiCommands: AGICommand[] = [
     paramRules: [
       null,
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },
@@ -304,11 +313,11 @@ export const agiCommands: AGICommand[] = [
     params: 2,
     paramRules: [
       {
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
       {
         default: '#',
-        prepare: (value: string) => `"${value}"`,
+        prepare: quoteArgument,
       },
     ],
   },

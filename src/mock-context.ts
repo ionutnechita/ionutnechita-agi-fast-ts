@@ -1,6 +1,8 @@
 import { EventEmitter } from 'events';
 import { AGIContext as IAGIContext, AGIVariables, AGIResponse } from './types';
 import { AGIMockResponses } from './dev-utils';
+import { AGIValidationError } from './agi-errors';
+import { quoteArgument } from './commands';
 
 /**
  * Mock AGI Context that simulates AGI functionality without real connections
@@ -33,6 +35,11 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
   }
 
   public async sendCommand(command: string): Promise<AGIResponse> {
+    // Same rule as the real context: a command is exactly one line
+    if (typeof command !== 'string' || /[\r\n]/.test(command)) {
+      throw new AGIValidationError('command', command, 'a single line without line breaks');
+    }
+
     // Always use mock responses
     const mockResponse = AGIMockResponses.getMockResponse(command);
 
@@ -107,7 +114,7 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
   }
 
   public async setVariable(name: string, value: string): Promise<AGIResponse> {
-    return this.sendCommand(`SET VARIABLE ${name} "${value}"`);
+    return this.sendCommand(`SET VARIABLE ${name} ${quoteArgument(value)}`);
   }
 
   public async streamFile(filename: string, escapeDigits?: string): Promise<AGIResponse> {
@@ -260,7 +267,7 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
   }
 
   public async verbose(message: string, level?: number): Promise<AGIResponse> {
-    return this.sendCommand(`VERBOSE "${message}" ${level || 1}`);
+    return this.sendCommand(`VERBOSE ${quoteArgument(message)} ${level || 1}`);
   }
 
   public async tddMode(on: boolean): Promise<AGIResponse> {
