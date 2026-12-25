@@ -6,7 +6,7 @@ import {
   AGIError,
   AGITimeoutError,
   AGICommandError
-} from './index';
+} from './index.js';
 
 // Connection manager for tracking active connections
 const connectionManager = new AGIConnectionManager(50, 300000); // max 50, 5min timeout

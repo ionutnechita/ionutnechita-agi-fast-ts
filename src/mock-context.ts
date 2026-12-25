@@ -1,8 +1,8 @@
 import { EventEmitter } from 'events';
-import { AGIContext as IAGIContext, AGIVariables, AGIResponse } from './types';
-import { AGIMockResponses } from './dev-utils';
-import { AGIValidationError } from './agi-errors';
-import { quoteArgument } from './commands';
+import { AGIContext as IAGIContext, AGIVariables, AGIResponse } from './types.js';
+import { AGIMockResponses } from './dev-utils.js';
+import { AGIValidationError } from './agi-errors.js';
+import { quoteArgument } from './commands.js';
 
 /**
  * Mock AGI Context that simulates AGI functionality without real connections

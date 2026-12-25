@@ -1,8 +1,8 @@
 import { EventEmitter } from 'events';
 import { createServer, Server, Socket } from 'net';
-import { AGIServerOptions, AGIHandler } from './types';
-import { AGIContext } from './agi-context';
-import { DevModeManager } from './dev-utils';
+import { AGIServerOptions, AGIHandler } from './types.js';
+import { AGIContext } from './agi-context.js';
+import { DevModeManager } from './dev-utils.js';
 
 export class AGIServer extends EventEmitter {
   private options: Required<Pick<AGIServerOptions, 'port' | 'debug' | 'logger' | 'host'>>;

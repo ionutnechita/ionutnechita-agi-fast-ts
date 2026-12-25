@@ -1,7 +1,7 @@
-import { AGIContext as IAGIContext } from './types';
-import { AGIValidator, AUDIO_FORMATS } from './validation';
-import { AGIResponse } from './types';
-import { quoteArgument } from './commands';
+import { AGIContext as IAGIContext } from './types.js';
+import { AGIValidator, AUDIO_FORMATS } from './validation.js';
+import { AGIResponse } from './types.js';
+import { quoteArgument } from './commands.js';
 
 export class EnhancedAGICommands {
 

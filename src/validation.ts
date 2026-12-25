@@ -1,4 +1,4 @@
-import { AGIValidationError } from './agi-errors';
+import { AGIValidationError } from './agi-errors.js';
 
 export class AGIValidator {
   static validateRequired(value: any, paramName: string): void {

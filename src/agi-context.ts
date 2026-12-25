@@ -9,11 +9,11 @@ import {
   ContextOptions,
   AGIResponseCode,
   AGIParameterRule
-} from './types';
-import { agiCommands } from './commands';
-import { AGIError, AGITimeoutError, AGICommandError, AGIConnectionError, AGIValidationError } from './agi-errors';
-import { AGILogger, LogLevel } from './logger';
-import { DevModeManager, AGIMockResponses } from './dev-utils';
+} from './types.js';
+import { agiCommands } from './commands.js';
+import { AGIError, AGITimeoutError, AGICommandError, AGIConnectionError, AGIValidationError } from './agi-errors.js';
+import { AGILogger, LogLevel } from './logger.js';
+import { DevModeManager, AGIMockResponses } from './dev-utils.js';
 
 export class AGIContext extends EventEmitter implements IAGIContext {
   public variables: AGIVariables = {};

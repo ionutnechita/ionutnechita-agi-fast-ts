@@ -1,6 +1,6 @@
 import { EventEmitter } from 'events';
-import { AGIContext } from './types';
-import { AGIConnectionError } from './agi-errors';
+import { AGIContext } from './types.js';
+import { AGIConnectionError } from './agi-errors.js';
 
 export interface ConnectionStats {
   total: number;

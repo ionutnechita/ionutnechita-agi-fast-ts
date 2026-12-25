@@ -1,4 +1,4 @@
-import { AGICommand } from './types';
+import { AGICommand } from './types.js';
 
 /**
  * Wraps a value in double quotes for use as one AGI command argument.
