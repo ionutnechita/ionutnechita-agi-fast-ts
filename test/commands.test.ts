@@ -191,6 +191,19 @@ describe('sending commands over a real socket', () => {
   });
 });
 
+describe('closing a context', () => {
+  it('does not start reconnection handling after close()', async () => {
+    const session = await openSession({ reconnectionDelay: 10 } as any);
+    const context = session.context;
+
+    await context.close();
+    await sleep(50);
+
+    expect((context as any).reconnectionAttempts).toBe(0);
+    await session.close();
+  });
+});
+
 describe('AGIServer over a real socket', () => {
   let server: AGIServer | undefined;
 

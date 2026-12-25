@@ -34,6 +34,8 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private maxReconnectionAttempts: number = 3;
   private reconnectionDelay: number = 1000;
   private isReconnecting: boolean = false;
+  // Set by close(): the connection was ended on purpose
+  private closedLocally: boolean = false;
   // Lines of a multi-line response ("520-..." up to "520 End of proposed usage.")
   private multilineResponse: { code: number; lines: string[] } | null = null;
   // Responses still owed by Asterisk for commands that already timed out
@@ -115,7 +117,8 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       this.emit('close');
 
       // Attempt reconnection if not manually closed and not in dev mode
-      if (!DevModeManager.isDevMode && this.reconnectionAttempts < this.maxReconnectionAttempts && !this.isReconnecting) {
+      if (!this.closedLocally && !DevModeManager.isDevMode &&
+        this.reconnectionAttempts < this.maxReconnectionAttempts && !this.isReconnecting) {
         this.attemptReconnection();
       }
     });
@@ -534,6 +537,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   public async close(): Promise<void> {
     try {
       this.isConnected = false;
+      this.closedLocally = true;
 
       // Cancel any pending operations
       if (this.pending) {
