@@ -1,5 +1,8 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { openSession, Session, sleep } from './helpers';
+import { connect } from 'net';
+import { openSession, Session, sleep, AGI_VARIABLES } from './helpers';
+import { AGIServer } from '../src/agi-server';
+import { AGIContext } from '../src/agi-context';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
 import { MockAGIContext } from '../src/mock-context';
 
@@ -184,6 +187,92 @@ describe('sending commands over a real socket', () => {
       expect(context.listenerCount('error')).toBe(before);
       expect(context.listenerCount('custom')).toBe(0);
     });
+  });
+});
+
+describe('AGIServer over a real socket', () => {
+  let server: AGIServer | undefined;
+
+  const start = async (agiServer: AGIServer): Promise<number> => {
+    server = agiServer;
+    const listening = new Promise<void>((resolve) => (agiServer as any).server.once('listening', () => resolve()));
+    agiServer.init();
+    await listening;
+    return (agiServer as any).server.address().port;
+  };
+
+  // Plays Asterisk: sends the variables and resolves when the server closes the connection.
+  const call = (port: number): Promise<string> => new Promise((resolve, reject) => {
+    let received = '';
+    const socket = connect(port, '127.0.0.1', () => socket.write(AGI_VARIABLES));
+    socket.setEncoding('utf8');
+    socket.on('data', (chunk: string) => {
+      received += chunk;
+      if (received.endsWith('\n')) socket.write('200 result=0\n');
+    });
+    socket.on('error', reject);
+    socket.on('close', () => resolve(received));
+    setTimeout(() => { socket.destroy(); reject(new Error('The server did not close the connection')); }, 2000);
+  });
+
+  afterEach(async () => {
+    await server?.close();
+    server = undefined;
+  });
+
+  it('runs a handler against a real connection', async () => {
+    const port = await start(new AGIServer(async (context) => {
+      const variables = await context.onEvent('variables');
+      await context.answer();
+      await context.setVariable('CHANNEL_SEEN', variables.agi_channel);
+      await context.close();
+    }, { port: 0, host: '127.0.0.1' }));
+
+    expect(await call(port)).toBe('ANSWER\nSET VARIABLE CHANNEL_SEEN "PJSIP/100-00000001"\n');
+  });
+
+  it('closes the connection and keeps serving when an async handler rejects', async () => {
+    const errors: Error[] = [];
+    let calls = 0;
+    const agiServer = new AGIServer(async (context) => {
+      calls++;
+      await context.onEvent('variables');
+      if (calls === 1) throw new Error('handler bug');
+      await context.noop();
+      await context.close();
+    }, { port: 0, host: '127.0.0.1' });
+    agiServer.on('handlerError', (error: Error) => errors.push(error));
+    const port = await start(agiServer);
+
+    expect(await call(port)).toBe('');
+    expect(errors.map((error) => error.message)).toEqual(['handler bug']);
+
+    // The server is still alive for the next call.
+    expect(await call(port)).toBe('NOOP\n');
+  });
+
+  it('closes the connection when a handler throws synchronously', async () => {
+    const errors: Error[] = [];
+    const agiServer = new AGIServer(() => { throw new Error('sync bug'); }, { port: 0, host: '127.0.0.1' });
+    agiServer.on('handlerError', (error: Error) => errors.push(error));
+    const port = await start(agiServer);
+
+    expect(await call(port)).toBe('');
+    expect(errors.map((error) => error.message)).toEqual(['sync bug']);
+  });
+
+  it('passes command options on to its contexts', async () => {
+    let seen: AGIContext | undefined;
+    const port = await start(new AGIServer((context) => {
+      seen = context as unknown as AGIContext;
+      context.close();
+    }, { port: 0, host: '127.0.0.1', commandTimeout: 1234, maxRetries: 0, retryDelay: 7 }));
+
+    await call(port);
+
+    expect((seen as any).commandTimeout).toBe(1234);
+    expect((seen as any).maxRetries).toBe(0);
+    expect((seen as any).retryDelay).toBe(7);
   });
 });
 

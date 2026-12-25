@@ -5,7 +5,8 @@ import { AGIContext } from './agi-context';
 import { DevModeManager } from './dev-utils';
 
 export class AGIServer extends EventEmitter {
-  private options: Required<AGIServerOptions>;
+  private options: Required<Pick<AGIServerOptions, 'port' | 'debug' | 'logger' | 'host'>>;
+  private contextOptions: Pick<AGIServerOptions, 'commandTimeout' | 'maxRetries' | 'retryDelay'>;
   private handler: AGIHandler;
   private server: Server;
 
@@ -19,6 +20,12 @@ export class AGIServer extends EventEmitter {
       host: options.host ?? 'localhost',
     };
 
+    // Passed on to every AGIContext; left undefined they use its defaults
+    this.contextOptions = {};
+    if (options.commandTimeout !== undefined) this.contextOptions.commandTimeout = options.commandTimeout;
+    if (options.maxRetries !== undefined) this.contextOptions.maxRetries = options.maxRetries;
+    if (options.retryDelay !== undefined) this.contextOptions.retryDelay = options.retryDelay;
+
     this.handler = handler;
 
     this.server = createServer((connection: Socket) => {
@@ -30,12 +37,37 @@ export class AGIServer extends EventEmitter {
       }
 
       const context = new AGIContext(connection, {
+        ...this.contextOptions,
         debug: this.options.debug,
         logger: this.options.logger,
       });
 
-      this.handler(context);
+      // A handler that throws, or an async handler that rejects, must not
+      // take the server down or leave the call waiting forever.
+      try {
+        const result: unknown = this.handler(context);
+        if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+          (result as PromiseLike<unknown>).then(undefined, (error: unknown) => {
+            this.handleHandlerError(context, error);
+          });
+        }
+      } catch (error) {
+        this.handleHandlerError(context, error);
+      }
     });
+  }
+
+  private handleHandlerError(context: AGIContext, error: unknown): void {
+    const handlerError = error instanceof Error ? error : new Error(String(error));
+
+    if (this.listenerCount('handlerError') > 0) {
+      this.emit('handlerError', handlerError, context);
+    } else {
+      console.error('AGI handler failed:', handlerError);
+    }
+
+    // Hand the call back to the dialplan
+    context.close().catch(() => { });
   }
 
   public init(): void {

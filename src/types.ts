@@ -3,6 +3,9 @@ export interface AGIServerOptions {
   debug?: boolean;
   logger?: LoggerFunction | boolean;
   host?: string; // Host address to bind server to (default: 'localhost')
+  commandTimeout?: number; // Milliseconds to wait for the response to a command
+  maxRetries?: number; // Retries after a failed write or a retryable error code
+  retryDelay?: number; // Milliseconds between retries
 }
 
 export interface LoggerFunction {
@@ -73,7 +76,7 @@ export interface ContextOptions {
   reconnectionDelay?: number; // milliseconds
 }
 
-export type AGIHandler = (context: AGIContext) => void;
+export type AGIHandler = (context: AGIContext) => void | Promise<void>;
 
 export interface AGIContext {
   // Properties
