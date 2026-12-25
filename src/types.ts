@@ -4,7 +4,7 @@ export interface AGIServerOptions {
   logger?: LoggerFunction | boolean;
   host?: string; // Host address to bind server to (default: 'localhost')
   commandTimeout?: number; // Milliseconds to wait for the response to a command
-  maxRetries?: number; // Retries after a failed write or a retryable error code
+  maxRetries?: number; // Retries after a failed write or a 4xx response code (except 410); never after a timeout or an unparseable response
   retryDelay?: number; // Milliseconds between retries
 }
 

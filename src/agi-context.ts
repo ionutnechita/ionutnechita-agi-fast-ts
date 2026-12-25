@@ -713,9 +713,14 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         if (err) {
           this.logger.commandError(command, err, retries + 1);
 
+          // Only a command that could not be written is sent again. Any
+          // other error (an unparseable or invalid response line, a timeout
+          // message) arrives after Asterisk got the command, and sending it
+          // again would run it twice (a second Dial, a second prompt).
           // Once the connection is gone a retry can only fail, and waiting
           // for it would keep the caller from learning about the hangup.
-          if (retries < this.maxRetries && this.isConnected) {
+          const notSent = err instanceof AGIConnectionError;
+          if (retries < this.maxRetries && notSent && this.isConnected) {
             this.logger.debug(`Retrying command due to error in ${this.retryDelay}ms`, {
               command,
               error: err.message,

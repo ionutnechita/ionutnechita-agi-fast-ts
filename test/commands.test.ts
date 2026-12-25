@@ -115,6 +115,55 @@ describe('sending commands over a real socket', () => {
     });
   });
 
+  describe('errors after a command was sent', () => {
+    for (const [what, line] of [
+      ['an unparseable line', 'this is not an AGI response'],
+      ['a line with an invalid response code', '042 result=0'],
+      ['a timeout message', 'Connection timed out']
+    ]) {
+      it(`rejects the command without sending it again when ${what} arrives`, async () => {
+        session = await openSession({ maxRetries: 3, retryDelay: 10 });
+        session.context.on('error', () => { });
+        const dial = session.context.exec('Dial', 'PJSIP/100').catch((error) => error);
+
+        await session.waitForLines(1);
+        session.asterisk.write(line + '\n');
+
+        const error: any = await Promise.race([dial, sleep(1000).then(() => 'still waiting')]);
+        expect(error).toBeInstanceOf(Error);
+        await sleep(100);
+        expect(session.received()).toBe('EXEC Dial PJSIP/100\n');
+
+        // The context is still usable.
+        const noop = session.context.noop();
+        await session.waitForLines(2);
+        session.asterisk.write('200 result=0\n');
+        expect((await noop).code).toBe(200);
+      });
+    }
+
+    it('sends a command again when writing it to the socket failed', async () => {
+      session = await openSession({ maxRetries: 3, retryDelay: 10 });
+      const conn = (session.context as any).conn;
+      const write = conn.write.bind(conn);
+      let failures = 0;
+      conn.write = (data: any, callback: any) => {
+        if (failures++ === 0) {
+          callback(new Error('write failed'));
+          return false;
+        }
+        return write(data, callback);
+      };
+
+      const noop = session.context.noop();
+      await session.waitForLines(1);
+      session.asterisk.write('200 result=0\n');
+
+      expect((await noop).code).toBe(200);
+      expect(session.received()).toBe('NOOP\n');
+    });
+  });
+
   describe('argument safety', () => {
     it('refuses a command containing a NUL character', async () => {
       session = await openSession();

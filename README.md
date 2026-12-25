@@ -76,7 +76,11 @@ const agi = new AGIServer(handler, {
 });
 ```
 
-`maxRetries` and `retryDelay` can be set the same way. A handler may be an
+`maxRetries` and `retryDelay` can be set the same way. They only apply to a
+command that could not be written to the socket, or that Asterisk answered
+with a 4xx code other than 410 (current Asterisk versions send none). A
+command is never sent again after a timeout or an unparseable response,
+because Asterisk may already have executed it. A handler may be an
 `async` function. If it throws or rejects, the server emits `handlerError`
 (with the error and the context) and closes that connection; without a
 listener the error is written to `console.error`.

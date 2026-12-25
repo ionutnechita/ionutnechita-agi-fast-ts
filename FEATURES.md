@@ -17,7 +17,7 @@
 - **Health Checking**: Built-in connection health monitoring
 - **Reconnection Logic**: Configurable retry attempts and delays
 - **Connection Pooling**: Efficient connection management for high-throughput scenarios
-- **Timeout Management**: Configurable command timeouts with retry mechanisms
+- **Timeout Management**: Configurable command timeouts; a command that reached Asterisk is never sent a second time
 
 ### Production-Ready Logging
 - **Structured Logging**: JSON-formatted logs with metadata
@@ -42,7 +42,7 @@ const agi = new AGIServer(handler, {
 const context = new AGIContext(socket, {
   debug: false,                  // Debug mode
   commandTimeout: 5000,          // Command timeout in ms (default: 30000, or 2000 in development mode)
-  maxRetries: 3,                 // Max retries after a failed write (default: 3); timeouts are not retried
+  maxRetries: 3,                 // Max retries after a failed write or a 4xx response code other than 410 (default: 3); timeouts and unparseable responses are not retried
   retryDelay: 1000,             // Delay between retries (default: 1000ms)
   maxReconnectionAttempts: 3,   // Max reconnection attempts (default: 3)
   reconnectionDelay: 1000       // Delay between reconnections (default: 1000ms)
