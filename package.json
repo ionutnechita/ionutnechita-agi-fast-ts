@@ -27,9 +27,9 @@
   "author": "Your Name",
   "license": "MIT",
   "devDependencies": {
-    "bun-types": "latest",
-    "@types/node": "latest",
-    "typescript": "latest"
+    "bun-types": "^1.5.0",
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   },
   "directories": {
     "test": "test"
