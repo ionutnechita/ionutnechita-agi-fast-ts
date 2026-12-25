@@ -119,6 +119,48 @@ describe('AGI protocol over a real socket', () => {
       expect(response.value).toBe('John (the "boss") Smith ');
     });
 
+    it('keeps a closing parenthesis and "endpos=" inside a variable value', async () => {
+      const response = await respond('200 result=1 (a) endpos=5 (b)');
+      expect(response.value).toBe('a) endpos=5 (b');
+      expect(response.endpos).toBeUndefined();
+    });
+
+    it('parses a value containing parentheses that is followed by a playback position', async () => {
+      const response = await respond('200 result=1 (some (text) here) endpos=1234');
+      expect(response.result).toBe('1');
+      expect(response.value).toBe('some (text) here');
+      expect(response.endpos).toBe(1234);
+    });
+
+    it('parses a speech result whose text contains parentheses', async () => {
+      const response = await respond(
+        '200 result=1 (speech) endpos=1234 results=1 score0=950 text0="call (the) office" grammar0=names'
+      );
+      expect(response.result).toBe('1');
+      expect(response.value).toBe('speech');
+      expect(response.endpos).toBe(1234);
+    });
+
+    it('parses a speech result that ends with a parenthesis', async () => {
+      const response = await respond(
+        '200 result=1 (speech) endpos=1234 results=1 score0=950 text0="call (the) office" grammar0=names(en)'
+      );
+      expect(response.value).toBe('speech');
+      expect(response.endpos).toBe(1234);
+    });
+
+    it('parses a speech result without matches', async () => {
+      const response = await respond('200 result=1 (speech) endpos=1234 results=0 ');
+      expect(response.value).toBe('speech');
+      expect(response.endpos).toBe(1234);
+    });
+
+    it('parses a speech result that was interrupted by a digit', async () => {
+      const response = await respond('200 result=1 (digit) digit=5 endpos=1234');
+      expect(response.value).toBe('digit');
+      expect(response.endpos).toBe(1234);
+    });
+
     it('reports an empty variable value as an empty string', async () => {
       const response = await respond('200 result=1 ()');
       expect(response.result).toBe('1');

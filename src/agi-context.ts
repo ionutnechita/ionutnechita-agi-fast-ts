@@ -394,18 +394,43 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       const response: AGIResponse = { code, result: '' };
 
       if (content.startsWith('result=')) {
-        // "result=<result>[ (<value>)][ endpos=<offset>]". The value is taken
-        // up to the last closing parenthesis, so it may itself contain spaces
-        // and parentheses.
+        // "result=<result>[ (<value>)][ endpos=<offset>]"
         const rest = content.slice('result='.length);
         const resultEnd = rest.search(/[\s(]/);
         response.result = resultEnd < 0 ? rest : rest.slice(0, resultEnd);
 
         let tail = resultEnd < 0 ? '' : rest.slice(resultEnd).trim();
-        const valueEnd = tail.lastIndexOf(')');
-        if (tail.startsWith('(') && valueEnd > 0) {
-          response.value = tail.slice(1, valueEnd);
-          tail = tail.slice(valueEnd + 1).trim();
+        if (tail.startsWith('(')) {
+          // What Asterisk (res/res_agi.c) puts in parentheses is either free
+          // text that ends the line (GET VARIABLE, GET FULL VARIABLE,
+          // DATABASE GET, RECEIVE TEXT), which may itself contain
+          // parentheses, or a keyword such as "timeout" or "speech" that may
+          // be followed by more fields:
+          //   (timeout) endpos=8000
+          //   (digit) digit=5 endpos=8000
+          //   (speech) endpos=8000 results=1 score0=900 text0="..." grammar0=...
+          const beforeEndpos = /^\((.*)\)\s+endpos=\d+$/.exec(tail);
+          const speech = /^\(([^()]*)\)\s+endpos=\d+\s+results=\d+(?:\s|$)/.exec(tail);
+          let valueEnd: number;
+          if (beforeEndpos) {
+            // The line ends with the position: the value is everything up
+            // to the parenthesis in front of it.
+            valueEnd = beforeEndpos[1].length + 1;
+          } else if (speech) {
+            // The recognised text and the grammar name that follow can
+            // contain parentheses of their own.
+            valueEnd = speech[1].length + 1;
+          } else if (tail.endsWith(')')) {
+            // Free text: everything up to the parenthesis that ends the line
+            valueEnd = tail.length - 1;
+          } else {
+            valueEnd = tail.indexOf(')');
+          }
+
+          if (valueEnd > 0) {
+            response.value = tail.slice(1, valueEnd);
+            tail = tail.slice(valueEnd + 1).trim();
+          }
         }
 
         const endpos = /(?:^|\s)endpos=(\d+)/.exec(tail);
