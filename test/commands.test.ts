@@ -303,6 +303,21 @@ describe('sending commands over a real socket', () => {
 
       expect(session.received()).toBe('GET FULL VARIABLE FOO\n');
     });
+
+    it('keeps the place of an optional argument that is skipped in front of a given one', async () => {
+      session = await openSession();
+      const first = session.context.getData('enter-pin', undefined, 4);
+      await session.waitForLines(1);
+      session.asterisk.write('200 result=1234\n');
+      await first;
+      const second = session.context.controlStreamFile('welcome', undefined, 3000);
+      await session.waitForLines(2);
+      session.asterisk.write('200 result=0 endpos=100\n');
+      await second;
+
+      // Not "GET DATA enter-pin 4", which asks for a timeout of 4 ms
+      expect(session.received()).toBe('GET DATA enter-pin "" 4\nCONTROL STREAM FILE welcome "" 3000\n');
+    });
   });
 
   describe('onEvent', () => {

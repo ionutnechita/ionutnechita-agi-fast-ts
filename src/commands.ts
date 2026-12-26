@@ -368,8 +368,14 @@ const prepareArguments = (
 ): string[] => {
   if (!rules || !count) {
     // Optional arguments that were not given are left out instead of being
-    // sent as the text "undefined"
-    return args.filter(arg => arg !== undefined && arg !== null).map(arg => String(arg));
+    // sent as the text "undefined". Asterisk tells arguments apart by their
+    // position, so one that is skipped in front of a given one is sent as an
+    // empty argument: left out, the next one would take its place (the
+    // maximum number of digits of GET DATA would be read as its timeout).
+    const given = (arg: any) => arg !== undefined && arg !== null;
+    let count = args.length;
+    while (count > 0 && !given(args[count - 1])) count--;
+    return args.slice(0, count).map(arg => given(arg) ? String(arg) : '""');
   }
 
   return new Array(count).fill(null).map((_, i) => {
