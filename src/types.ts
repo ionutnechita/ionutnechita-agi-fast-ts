@@ -96,7 +96,7 @@ export type AGIHandler = {
   handler(context: AGIContext): void | Promise<void>;
 }['handler'];
 
-export interface AGIContext {
+export interface AGIContext extends AGICommandMethods {
   // Properties
   variables: AGIVariables;
   debug: boolean;
@@ -119,7 +119,10 @@ export interface AGIContext {
   // Enhanced methods
   healthCheck(): Promise<boolean>;
   resetConnection(): void;
+}
 
+// One method for each AGI command
+export interface AGICommandMethods {
   // AGI Commands - Basic
   answer(): Promise<AGIResponse>;
   hangup(): Promise<AGIResponse>;

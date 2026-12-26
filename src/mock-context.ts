@@ -1,5 +1,5 @@
 import { EventEmitter } from 'events';
-import { AGIContext as IAGIContext, AGIVariables, AGIResponse } from './types.js';
+import { AGIContext as IAGIContext, AGICommandMethods, AGIVariables, AGIResponse } from './types.js';
 import { AGIMockResponses } from './dev-utils.js';
 import { AGIValidationError } from './agi-errors.js';
 import { agiCommands, buildCommandLine, dialArguments } from './commands.js';
@@ -8,9 +8,10 @@ import { agiCommands, buildCommandLine, dialArguments } from './commands.js';
  * Mock AGI Context that simulates AGI functionality without real connections
  * Used for clean development testing without socket connections
  */
-// The command methods are installed by the constructor; this declaration
-// gives them their types.
-export interface MockAGIContext extends Omit<IAGIContext, 'on' | 'emit'> { }
+// The command methods (answer, streamFile, ...) are added to the prototype
+// below the class; this declaration gives them their types. Being ordinary
+// methods, a subclass can replace any of them.
+export interface MockAGIContext extends AGICommandMethods { }
 
 export class MockAGIContext extends EventEmitter implements IAGIContext {
   public variables: AGIVariables = {
@@ -31,15 +32,6 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
 
   constructor() {
     super();
-
-    // The command methods (answer, streamFile, ...) are created from the
-    // same definitions and by the same function as those of the real
-    // context, so both send identical command lines.
-    agiCommands.forEach((command) => {
-      (this as any)[command.name] = (...args: any[]) => {
-        return this.sendCommand(buildCommandLine(command, args));
-      };
-    });
 
     // Emit variables immediately to simulate AGI initialization
     setTimeout(() => {
@@ -118,3 +110,11 @@ export class MockAGIContext extends EventEmitter implements IAGIContext {
     // Mock - nothing to reset
   }
 }
+
+// The command methods are created from the same definitions and by the same
+// function as those of the real context, so both send identical command lines.
+agiCommands.forEach((command) => {
+  (MockAGIContext.prototype as any)[command.name] = function (this: MockAGIContext, ...args: any[]) {
+    return this.sendCommand(buildCommandLine(command, args));
+  };
+});

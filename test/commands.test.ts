@@ -7,7 +7,7 @@ import { AGIConnectionManager } from '../src/connection-manager';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
 import { MockAGIContext } from '../src/mock-context';
 import { AGICommandError, AGIConnectionError } from '../src/agi-errors';
-import { AGIResponseCode } from '../src/types';
+import { AGIResponse, AGIResponseCode } from '../src/types';
 
 describe('sending commands over a real socket', () => {
   let session: Session;
@@ -890,6 +890,19 @@ describe('MockAGIContext', () => {
     const context = new MockAGIContext();
     const error: any = await context.setVariable('FOO', 'x\0y').catch((e) => e);
     expect(error.name).toBe('AGIValidationError');
+  });
+
+  it('lets a subclass replace a command method', async () => {
+    class ScriptedContext extends MockAGIContext {
+      async getData(_filename: string): Promise<AGIResponse> {
+        return { code: 200, result: '4321' };
+      }
+    }
+
+    const context = new ScriptedContext();
+
+    expect((await context.getData('enter-pin')).result).toBe('4321');
+    expect((await context.getVariable('FOO')).command).toBe('GET VARIABLE FOO');
   });
 
   it('answers commands with mock responses', async () => {
