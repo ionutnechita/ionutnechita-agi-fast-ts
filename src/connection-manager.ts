@@ -53,6 +53,13 @@ export class AGIConnectionManager extends EventEmitter {
   }
 
   public addConnection(id: string, context: AGIContext): void {
+    const tracked = this.connections.get(id);
+    // Already tracked under this id: nothing to add or to count again
+    if (tracked === context) return;
+    // An id that is in use is handed over: its former connection is no
+    // longer tracked (and no longer counted) from here on.
+    if (tracked) this.removeConnection(id);
+
     if (this.connections.size >= this.maxConnections) {
       throw new AGIConnectionError(`Maximum connections (${this.maxConnections}) reached`);
     }

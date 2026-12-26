@@ -898,6 +898,31 @@ describe('AGIConnectionManager', () => {
     manager.destroy();
   });
 
+  it('counts a connection once when its id is given to another context', () => {
+    const manager = new AGIConnectionManager(10, 1000);
+    const former = new MockAGIContext();
+    const current = new MockAGIContext();
+    const removed: string[] = [];
+    manager.on('connectionRemoved', (id: string) => removed.push(id));
+
+    manager.addConnection('call', former);
+    manager.addConnection('call', current);
+    expect(manager.getStats().active).toBe(1);
+    expect(removed).toEqual(['call']);
+
+    // Adding the connection it already has changes nothing
+    manager.addConnection('call', current);
+    expect(manager.getStats().active).toBe(1);
+    expect(manager.getStats().total).toBe(2);
+    expect(current.listenerCount('close')).toBe(1);
+
+    former.emit('close');
+    expect(manager.getConnection('call')).toBe(current);
+    current.emit('close');
+    expect(manager.getStats().active).toBe(0);
+    manager.destroy();
+  });
+
   it('keeps a connection when a context that had its id before is closed', () => {
     const manager = new AGIConnectionManager(10, 1000);
     const former = new MockAGIContext();
