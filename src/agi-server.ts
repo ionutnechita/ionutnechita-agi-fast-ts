@@ -11,6 +11,8 @@ export class AGIServer extends EventEmitter {
   private server: Server;
   // The calls in progress, so that close() can end them
   private contexts = new Set<AGIContext>();
+  // Between init() and the moment the socket listens (or fails to)
+  private starting = false;
 
   constructor(handler: AGIHandler, options: AGIServerOptions = {}) {
     super();
@@ -80,7 +82,11 @@ export class AGIServer extends EventEmitter {
   }
 
   public init(): void {
+    this.starting = true;
+
     this.server.on('error', (error) => {
+      this.starting = false;
+
       // In dev mode, suppress connection errors that are expected
       if (!DevModeManager.shouldSuppressTimeouts()) {
         this.emit('error', new Error('Internal TCP server error: ' + error.message));
@@ -92,6 +98,8 @@ export class AGIServer extends EventEmitter {
     });
 
     this.server.listen(this.options.port, this.options.host, () => {
+      this.starting = false;
+
       // The port that was bound: with port 0 the system picks a free one
       const address = this.server.address();
       const port = address && typeof address === 'object' ? address.port : this.options.port;
@@ -112,21 +120,40 @@ export class AGIServer extends EventEmitter {
    * server that is not listening is not an error.
    */
   public close(): Promise<void> {
-    const stopped = new Promise<void>((resolve, reject) => {
-      if (!this.server.listening) {
-        resolve();
-        return;
-      }
+    // A later close() must not wait for this start as well
+    const starting = this.starting;
+    this.starting = false;
 
+    const stopped = new Promise<void>((resolve, reject) => {
       // Calls back once the socket no longer listens and all connections
       // have ended
-      this.server.close((err?: Error) => {
+      const closeServer = () => this.server.close((err?: Error) => {
         if (err && (err as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING') {
           reject(err);
         } else {
           resolve();
         }
       });
+
+      if (this.server.listening) {
+        closeServer();
+      } else if (starting) {
+        // init() has been called, but the socket is not bound yet (Node
+        // looks the host name up first). Closing now would do nothing and
+        // leave a server that starts to listen a moment later.
+        const onListening = () => {
+          this.server.off('error', onError);
+          closeServer();
+        };
+        const onError = () => {
+          this.server.off('listening', onListening);
+          resolve();
+        };
+        this.server.once('listening', onListening);
+        this.server.once('error', onError);
+      } else {
+        resolve();
+      }
     });
 
     const contexts = Array.from(this.contexts);

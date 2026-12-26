@@ -579,6 +579,17 @@ describe('AGIServer over a real socket', () => {
     await agiServer.close();
   });
 
+  it('does not start to listen after being closed right after init()', async () => {
+    const agiServer = new AGIServer(() => { }, { port: 0, host: 'localhost', logger: () => { } });
+    server = agiServer;
+
+    agiServer.init();
+    await agiServer.close();
+    await sleep(100);
+
+    expect((agiServer as any).server.listening).toBe(false);
+  });
+
   describe('logger option', () => {
     const originalLog = console.log;
     const originalError = console.error;
