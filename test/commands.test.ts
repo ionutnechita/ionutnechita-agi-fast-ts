@@ -534,6 +534,53 @@ describe('AGIServer over a real socket', () => {
     await agiServer.close();
   });
 
+  describe('logger option', () => {
+    const originalLog = console.log;
+    const originalError = console.error;
+    let printed: unknown[][];
+
+    const captureConsole = () => {
+      printed = [];
+      console.log = (...args: unknown[]) => { printed.push(args); };
+      console.error = (...args: unknown[]) => { printed.push(args); };
+    };
+
+    afterEach(() => {
+      console.log = originalLog;
+      console.error = originalError;
+    });
+
+    it('sends the server messages to a logger function instead of the console', async () => {
+      const logged: unknown[][] = [];
+      const agiServer = new AGIServer(() => { throw new Error('handler bug'); }, {
+        port: 0, host: '127.0.0.1', logger: (message, data) => { logged.push([message, data]); }
+      });
+      captureConsole();
+
+      const port = await start(agiServer);
+      await sleep(10);
+      await call(port);
+
+      expect(logged[0]).toEqual(['AGI server listening on', 0]);
+      expect(logged[1][0]).toBe('AGI handler failed:');
+      expect((logged[1][1] as Error).message).toBe('handler bug');
+      expect(printed.filter((args) => /listening|handler failed/.test(String(args[0])))).toEqual([]);
+    });
+
+    it('prints to the console without a logger function', async () => {
+      for (const logger of [undefined, false, true]) {
+        const agiServer = new AGIServer(() => { }, { port: 0, host: '127.0.0.1', logger });
+        captureConsole();
+
+        await start(agiServer);
+        await sleep(10);
+        await agiServer.close();
+
+        expect(printed).toContainEqual(['AGI server listening on', 0]);
+      }
+    });
+  });
+
   it('passes command options on to its contexts', async () => {
     let seen: AGIContext | undefined;
     // Typing the argument as the exported class, as the README does, must compile.

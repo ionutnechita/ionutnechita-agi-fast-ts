@@ -69,6 +69,8 @@ export class AGIServer extends EventEmitter {
 
     if (this.listenerCount('handlerError') > 0) {
       this.emit('handlerError', handlerError, context);
+    } else if (typeof this.options.logger === 'function') {
+      this.options.logger('AGI handler failed:', handlerError);
     } else {
       console.error('AGI handler failed:', handlerError);
     }
@@ -90,7 +92,12 @@ export class AGIServer extends EventEmitter {
     });
 
     this.server.listen(this.options.port, this.options.host, () => {
-      console.log('AGI server listening on', this.options.port);
+      // A logger function given in the options replaces the console
+      if (typeof this.options.logger === 'function') {
+        this.options.logger('AGI server listening on', this.options.port);
+      } else {
+        console.log('AGI server listening on', this.options.port);
+      }
     });
   }
 

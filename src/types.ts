@@ -1,7 +1,7 @@
 export interface AGIServerOptions {
   port?: number;
   debug?: boolean;
-  logger?: LoggerFunction | boolean;
+  logger?: LoggerFunction | boolean; // A function receives the server's own messages instead of the console
   host?: string; // Host address to bind server to (default: 'localhost')
   commandTimeout?: number; // Milliseconds to wait for the response to a command
   maxRetries?: number; // Retries after a failed write or a 4xx response code (except 410); never after a timeout or an unparseable response

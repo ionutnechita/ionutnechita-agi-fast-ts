@@ -71,7 +71,7 @@ const agi = new AGIServer(handler, {
   port: 8090,           // Port to bind to (default: 8090)
   host: '0.0.0.0',      // Host address to bind (default: 'localhost')
   debug: true,          // Enable debug logging (default: false)
-  logger: true,         // Enable structured logging (default: false)
+  logger: (message, data) => log.info(message, data), // Receives the server's messages (default: console)
   commandTimeout: 60000 // How long to wait for a command's response, in ms
 });
 ```
@@ -83,7 +83,10 @@ command is never sent again after a timeout or an unparseable response,
 because Asterisk may already have executed it. A handler may be an
 `async` function. If it throws or rejects, the server emits `handlerError`
 (with the error and the context) and closes that connection; without a
-listener the error is written to `console.error`.
+listener the error is passed to the `logger` function, or written to
+`console.error` when there is none. The `logger` function also receives the
+"listening" message that `init()` otherwise prints with `console.log`; the
+log output of the contexts themselves is not affected by it.
 
 ### Shutting down
 
