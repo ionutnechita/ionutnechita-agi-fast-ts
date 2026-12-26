@@ -810,6 +810,21 @@ describe('AGIConnectionManager', () => {
     expect(manager.getConnection('a')).toBeUndefined();
     manager.destroy();
   });
+
+  it('keeps a connection when a context that had its id before is closed', () => {
+    const manager = new AGIConnectionManager(10, 1000);
+    const former = new MockAGIContext();
+    const current = new MockAGIContext();
+
+    manager.addConnection('call', former);
+    manager.removeConnection('call');
+    manager.addConnection('call', current);
+    former.emit('close');
+
+    expect(manager.getConnection('call')).toBe(current);
+    expect(manager.getStats().active).toBe(1);
+    manager.destroy();
+  });
 });
 
 describe('closing a context', () => {

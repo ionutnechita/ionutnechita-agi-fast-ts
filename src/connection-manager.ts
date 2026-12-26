@@ -64,7 +64,11 @@ export class AGIConnectionManager extends EventEmitter {
 
     // Track connection events
     context.on('close', () => {
-      this.removeConnection(id);
+      // Not a context that was removed earlier and whose id has since been
+      // given to another connection
+      if (this.connections.get(id) === context) {
+        this.removeConnection(id);
+      }
     });
 
     context.on('error', (error) => {
