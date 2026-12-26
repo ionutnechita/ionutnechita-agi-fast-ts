@@ -319,6 +319,36 @@ describe('sending commands over a real socket', () => {
       expect(session.received()).toBe('GET DATA enter-pin "" 4\nCONTROL STREAM FILE welcome "" 3000\n');
     });
 
+    it('sends the time zone of SAY DATETIME in its own place when no format is given', async () => {
+      session = await openSession();
+      const calls: Array<() => Promise<AGIResponse>> = [
+        () => session.context.sayDateTime(1700000000),
+        () => session.context.sayDateTime(1700000000, '#'),
+        () => session.context.sayDateTime(1700000000, '#', 'Y'),
+        () => session.context.sayDateTime(1700000000, '#', 'Y', 'Europe/Bucharest'),
+        () => session.context.sayDateTime(1700000000, '#', undefined, 'Europe/Bucharest'),
+        () => session.context.sayDateTime(1700000000, undefined, '', 'Europe/Bucharest'),
+      ];
+      for (const [index, call] of calls.entries()) {
+        const pending = call();
+        await session.waitForLines(index + 1);
+        session.asterisk.write('200 result=0\n');
+        await pending;
+      }
+
+      expect(session.received().split('\n')).toEqual([
+        'SAY DATETIME 1700000000 ""',
+        'SAY DATETIME 1700000000 "#"',
+        'SAY DATETIME 1700000000 "#" Y',
+        'SAY DATETIME 1700000000 "#" Y Europe/Bucharest',
+        // Not '"#"  Europe/Bucharest', which makes the time zone the format.
+        // Asterisk has no way to skip the format, so its default is sent.
+        'SAY DATETIME 1700000000 "#" "ABdY \'digits/at\' IMp" Europe/Bucharest',
+        'SAY DATETIME 1700000000 "" "ABdY \'digits/at\' IMp" Europe/Bucharest',
+        '',
+      ]);
+    });
+
     it('always sends the escape digits of CONTROL STREAM FILE, which Asterisk requires', async () => {
       session = await openSession();
       const calls: Array<() => Promise<AGIResponse>> = [

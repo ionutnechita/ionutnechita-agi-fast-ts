@@ -56,6 +56,31 @@ const controlStreamFileArguments = (args: any[]): string[] => {
   ];
 };
 
+// SAY DATETIME <time> <escape_digits> [format] [timezone]
+// Asterisk tells the format and the time zone apart by their position and
+// has no way to skip the format: an empty one is an empty format, which says
+// nothing. When only the time zone is given, the format Asterisk documents
+// as its default is sent in front of it. A format that is given is sent as
+// given, as before.
+const DEFAULT_DATETIME_FORMAT = "ABdY 'digits/at' IMp";
+
+const sayDateTimeArguments = (args: any[]): string[] => {
+  const given = (value: any) => value !== undefined && value !== null && value !== '';
+  const [datetime, escapeDigits, format, timezone] = args;
+
+  const result = [
+    String(datetime),
+    quoteArgument(escapeDigits !== undefined && escapeDigits !== null ? String(escapeDigits) : ''),
+  ];
+  if (given(format)) {
+    result.push(String(format));
+  } else if (given(timezone)) {
+    result.push(quoteArgument(DEFAULT_DATETIME_FORMAT));
+  }
+  if (given(timezone)) result.push(String(timezone));
+  return result;
+};
+
 export const agiCommands: AGICommand[] = [
   {
     name: 'exec',
@@ -317,12 +342,7 @@ export const agiCommands: AGICommand[] = [
     name: 'sayDateTime',
     command: 'SAY DATETIME',
     params: 4,
-    paramRules: [
-      null,
-      {
-        prepare: quoteArgument,
-      },
-    ],
+    buildArgs: sayDateTimeArguments,
   },
   {
     name: 'sayDigits',
