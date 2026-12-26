@@ -7,10 +7,9 @@ import {
   AGIResponse,
   AGIState,
   ContextOptions,
-  AGIResponseCode,
-  AGIParameterRule
+  AGIResponseCode
 } from './types.js';
-import { agiCommands } from './commands.js';
+import { agiCommands, buildCommandLine, dialArguments } from './commands.js';
 import { AGIError, AGITimeoutError, AGICommandError, AGIConnectionError, AGIValidationError } from './agi-errors.js';
 import { AGILogger, LogLevel } from './logger.js';
 import { DevModeManager, AGIMockResponses } from './dev-utils.js';
@@ -913,45 +912,15 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private initializeCommands(): void {
     agiCommands.forEach((command) => {
       (this as any)[command.name] = (...args: any[]) => {
-        let commandStr: string;
-        if (command.buildArgs) {
-          commandStr = [command.command, ...command.buildArgs(args)].join(' ');
-        } else if (command.params > 0) {
-          const preparedArgs = this.prepareArgs(args, command.paramRules, command.params);
-          commandStr = command.command + ' ' + preparedArgs.join(' ');
-        } else {
-          commandStr = command.command;
-        }
-        return this.sendCommand(commandStr);
+        return this.sendCommand(buildCommandLine(command, args));
       };
-    });
-  }
-
-  private prepareArgs(
-    args: any[],
-    argsRules?: Array<AGIParameterRule | null>,
-    count?: number
-  ): string[] {
-    if (!argsRules || !count) {
-      // Optional arguments that were not given are left out instead of being
-      // sent as the text "undefined"
-      return args.filter(arg => arg !== undefined && arg !== null).map(arg => String(arg));
-    }
-
-    return new Array(count).fill(null).map((_, i) => {
-      let arg = args[i] !== undefined && args[i] !== null
-        ? args[i]
-        : (argsRules[i]?.default || '');
-
-      const prepare = argsRules[i]?.prepare || ((x: string) => x);
-      return prepare(String(arg));
     });
   }
 
   // Sugar command with error recovery
   public async dial(target: string, timeout: number, params: string): Promise<AGIResponse> {
     try {
-      return await this.exec('Dial', target + ',' + timeout + ',' + params);
+      return await this.exec('Dial', dialArguments(target, timeout, params));
     } catch (error) {
       // Add context for dial-specific errors
       if (error instanceof AGIError) {

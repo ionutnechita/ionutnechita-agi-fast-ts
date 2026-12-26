@@ -1,4 +1,4 @@
-import { AGICommand } from './types.js';
+import { AGICommand, AGIParameterRule } from './types.js';
 
 /**
  * Wraps a value in double quotes for use as one AGI command argument.
@@ -359,3 +359,47 @@ export const agiCommands: AGICommand[] = [
     params: 0,
   },
 ];
+
+const prepareArguments = (
+  args: any[],
+  rules?: Array<AGIParameterRule | null>,
+  count?: number
+): string[] => {
+  if (!rules || !count) {
+    // Optional arguments that were not given are left out instead of being
+    // sent as the text "undefined"
+    return args.filter(arg => arg !== undefined && arg !== null).map(arg => String(arg));
+  }
+
+  return new Array(count).fill(null).map((_, i) => {
+    const arg = args[i] !== undefined && args[i] !== null
+      ? args[i]
+      : (rules[i]?.default || '');
+
+    const prepare = rules[i]?.prepare || ((x: string) => x);
+    return prepare(String(arg));
+  });
+};
+
+/**
+ * Builds the line that a command method sends to Asterisk from the
+ * arguments the method was called with. AGIContext and MockAGIContext both
+ * go through this function, so the mock sends exactly what the real context
+ * would.
+ */
+export const buildCommandLine = (command: AGICommand, args: any[]): string => {
+  if (command.buildArgs) {
+    return [command.command, ...command.buildArgs(args)].join(' ');
+  }
+  if (command.params > 0) {
+    return command.command + ' ' + prepareArguments(args, command.paramRules, command.params).join(' ');
+  }
+  return command.command;
+};
+
+/**
+ * The line sent for dial(), which is EXEC Dial with the three values joined
+ * into the application's argument string.
+ */
+export const dialArguments = (target: string, timeout: number, params: string): string =>
+  target + ',' + timeout + ',' + params;
