@@ -604,6 +604,37 @@ describe('AGIServer over a real socket', () => {
     expect(closes).toBe(2);
   });
 
+  it('finishes a second close() no earlier than the first', async () => {
+    const agiServer = new AGIServer(async (context) => {
+      await context.onEvent('variables');
+      await context.exec('Dial', 'PJSIP/200').catch(() => { });
+    }, { port: 0, host: '127.0.0.1', commandTimeout: 5000, logger: () => { } });
+    const port = await start(agiServer);
+
+    // A call in progress, so that closing takes more than a moment
+    const socket = connect(port, '127.0.0.1', () => socket.write(AGI_VARIABLES));
+    socket.on('error', () => { });
+    await new Promise<void>((resolve) => socket.once('data', () => resolve()));
+
+    const order: string[] = [];
+    let listeningAfterSecond: boolean | undefined;
+    const first = agiServer.close().then(() => { order.push('first'); });
+    const second = agiServer.close().then(() => {
+      order.push('second');
+      listeningAfterSecond = (agiServer as any).server.listening;
+    });
+    await Promise.all([first, second]);
+    server = undefined;
+
+    expect(order).toEqual(['first', 'second']);
+    expect(listeningAfterSecond).toBe(false);
+
+    // A close() after that starts over: the server may have been started again
+    await start(agiServer);
+    await agiServer.close();
+    expect((agiServer as any).server.listening).toBe(false);
+  });
+
   it('does not start to listen after being closed right after init()', async () => {
     const agiServer = new AGIServer(() => { }, { port: 0, host: 'localhost', logger: () => { } });
     server = agiServer;

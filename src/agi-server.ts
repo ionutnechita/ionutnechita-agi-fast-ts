@@ -13,6 +13,8 @@ export class AGIServer extends EventEmitter {
   private contexts = new Set<AGIContext>();
   // Between init() and the moment the socket listens (or fails to)
   private starting = false;
+  // The close() in progress, shared by the calls made until it has finished
+  private closing: Promise<void> | null = null;
 
   constructor(handler: AGIHandler, options: AGIServerOptions = {}) {
     super();
@@ -120,9 +122,22 @@ export class AGIServer extends EventEmitter {
    * Shuts the server down: stops accepting connections and closes the calls
    * in progress, which rejects the commands they are waiting on. Resolves
    * once the listening socket and every connection are closed. Closing a
-   * server that is not listening is not an error.
+   * server that is not listening is not an error. Calls made while the
+   * server is closing all resolve when it is closed.
    */
   public close(): Promise<void> {
+    // A second call would find the socket no longer listening and the list
+    // of calls already emptied, and resolve before anything was closed.
+    if (!this.closing) {
+      const closing: Promise<void> = this.shutDown().finally(() => {
+        if (this.closing === closing) this.closing = null;
+      });
+      this.closing = closing;
+    }
+    return this.closing;
+  }
+
+  private shutDown(): Promise<void> {
     // A later close() must not wait for this start as well
     const starting = this.starting;
     this.starting = false;
