@@ -584,6 +584,26 @@ describe('AGIServer over a real socket', () => {
     await agiServer.close();
   });
 
+  it('can be started again after it was closed, and reports each close once', async () => {
+    const agiServer = new AGIServer(async (context) => {
+      await context.onEvent('variables');
+      await context.noop();
+      await context.close();
+    }, { port: 0, host: '127.0.0.1', logger: () => { } });
+    let closes = 0;
+    agiServer.on('close', () => closes++);
+
+    await start(agiServer);
+    await agiServer.close();
+    expect(closes).toBe(1);
+
+    const port = await start(agiServer);
+    expect(await call(port)).toBe('NOOP\n');
+    await agiServer.close();
+
+    expect(closes).toBe(2);
+  });
+
   it('does not start to listen after being closed right after init()', async () => {
     const agiServer = new AGIServer(() => { }, { port: 0, host: 'localhost', logger: () => { } });
     server = agiServer;

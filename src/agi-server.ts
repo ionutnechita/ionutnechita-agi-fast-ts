@@ -64,6 +64,22 @@ export class AGIServer extends EventEmitter {
         this.handleHandlerError(context, error);
       }
     });
+
+    // Registered here and not in init(): a server that is closed and
+    // started again would otherwise report every error and every close
+    // once for each time it was started.
+    this.server.on('error', (error) => {
+      this.starting = false;
+
+      // In dev mode, suppress connection errors that are expected
+      if (!DevModeManager.shouldSuppressTimeouts()) {
+        this.emit('error', new Error('Internal TCP server error: ' + error.message));
+      }
+    });
+
+    this.server.on('close', () => {
+      this.emit('close');
+    });
   }
 
   private handleHandlerError(context: AGIContext, error: unknown): void {
@@ -83,19 +99,6 @@ export class AGIServer extends EventEmitter {
 
   public init(): void {
     this.starting = true;
-
-    this.server.on('error', (error) => {
-      this.starting = false;
-
-      // In dev mode, suppress connection errors that are expected
-      if (!DevModeManager.shouldSuppressTimeouts()) {
-        this.emit('error', new Error('Internal TCP server error: ' + error.message));
-      }
-    });
-
-    this.server.on('close', () => {
-      this.emit('close');
-    });
 
     this.server.listen(this.options.port, this.options.host, () => {
       this.starting = false;
