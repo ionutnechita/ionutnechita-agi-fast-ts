@@ -606,7 +606,9 @@ describe('AGIServer over a real socket', () => {
       await sleep(10);
       await call(port);
 
-      expect(logged[0]).toEqual(['AGI server listening on', 0]);
+      // The port that was bound, not the 0 that asked for any free port
+      expect(port).toBeGreaterThan(0);
+      expect(logged[0]).toEqual(['AGI server listening on', port]);
       expect(logged[1][0]).toBe('AGI handler failed:');
       expect((logged[1][1] as Error).message).toBe('handler bug');
       expect(printed.filter((args) => /listening|handler failed/.test(String(args[0])))).toEqual([]);
@@ -659,11 +661,11 @@ describe('AGIServer over a real socket', () => {
         const agiServer = new AGIServer(() => { }, { port: 0, host: '127.0.0.1', logger });
         captureConsole();
 
-        await start(agiServer);
+        const port = await start(agiServer);
         await sleep(10);
         await agiServer.close();
 
-        expect(printed).toContainEqual(['AGI server listening on', 0]);
+        expect(printed).toContainEqual(['AGI server listening on', port]);
       }
     });
   });

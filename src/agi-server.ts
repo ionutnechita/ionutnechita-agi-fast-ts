@@ -92,11 +92,15 @@ export class AGIServer extends EventEmitter {
     });
 
     this.server.listen(this.options.port, this.options.host, () => {
+      // The port that was bound: with port 0 the system picks a free one
+      const address = this.server.address();
+      const port = address && typeof address === 'object' ? address.port : this.options.port;
+
       // A logger function given in the options replaces the console
       if (typeof this.options.logger === 'function') {
-        this.options.logger('AGI server listening on', this.options.port);
+        this.options.logger('AGI server listening on', port);
       } else {
-        console.log('AGI server listening on', this.options.port);
+        console.log('AGI server listening on', port);
       }
     });
   }
