@@ -33,12 +33,6 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   private retryDelay: number;
   private isConnected: boolean = true;
   private connectionId: string;
-  private reconnectionAttempts: number = 0;
-  private maxReconnectionAttempts: number = 3;
-  private reconnectionDelay: number = 1000;
-  private isReconnecting: boolean = false;
-  // Set by close(): the connection was ended on purpose
-  private closedLocally: boolean = false;
   private closeEmitted: boolean = false;
   // Lines of a multi-line response ("520-..." up to "520 End of proper usage.")
   private multilineResponse: { code: number; lines: string[] } | null = null;
@@ -64,8 +58,6 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     this.commandTimeout = options.commandTimeout ?? DevModeManager.getRecommendedTimeout();
     this.maxRetries = options.maxRetries ?? (DevModeManager.isDevMode ? 1 : 3); // Fewer retries in dev
     this.retryDelay = options.retryDelay ?? (DevModeManager.isDevMode ? 500 : 1000);
-    this.maxReconnectionAttempts = (options as any).maxReconnectionAttempts ?? 3;
-    this.reconnectionDelay = (options as any).reconnectionDelay ?? 1000;
     this.connectionId = `conn_${Date.now()}_${Math.random().toString(36).substr(2, 6)}`;
 
     // Initialize enhanced logger
@@ -118,13 +110,9 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       }
       this.rejectQueuedCommands(closeError);
 
+      // The call is over. Asterisk opens FastAGI connections, so there is
+      // nothing to reconnect to: the next call arrives as a new context.
       this.emitClose();
-
-      // Attempt reconnection if not manually closed and not in dev mode
-      if (!this.closedLocally && !DevModeManager.isDevMode &&
-        this.reconnectionAttempts < this.maxReconnectionAttempts && !this.isReconnecting) {
-        this.attemptReconnection();
-      }
     });
 
     this.initializeCommands();
@@ -581,7 +569,6 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   public async close(): Promise<void> {
     try {
       this.isConnected = false;
-      this.closedLocally = true;
 
       // Cancel any pending operations
       if (this.pending) {
@@ -921,74 +908,8 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     }
   }
 
-  // Error recovery method
-  private async attemptReconnection(): Promise<void> {
-    if (this.isReconnecting) return;
-
-    this.isReconnecting = true;
-    this.reconnectionAttempts++;
-
-    this.logger.info('Attempting reconnection', {
-      attempt: this.reconnectionAttempts,
-      maxAttempts: this.maxReconnectionAttempts,
-      delay: this.reconnectionDelay,
-      connectionId: this.connectionId
-    });
-
-    try {
-      await new Promise(resolve => setTimeout(resolve, this.reconnectionDelay));
-
-      // Emit reconnection attempt event
-      this.emit('reconnecting', {
-        attempt: this.reconnectionAttempts,
-        maxAttempts: this.maxReconnectionAttempts
-      });
-
-      // Note: Actual reconnection logic would need to be implemented
-      // by the server that creates AGIContext instances
-      this.emit('reconnection-needed', {
-        connectionId: this.connectionId,
-        attempt: this.reconnectionAttempts
-      });
-
-    } catch (error) {
-      this.logger.error('Reconnection attempt failed', {
-        attempt: this.reconnectionAttempts,
-        error: error instanceof Error ? error.message : String(error),
-        connectionId: this.connectionId
-      });
-
-      if (this.reconnectionAttempts >= this.maxReconnectionAttempts) {
-        this.logger.error('Max reconnection attempts reached', {
-          maxAttempts: this.maxReconnectionAttempts,
-          connectionId: this.connectionId
-        });
-
-        const finalError = new AGIConnectionError(
-          'Connection lost and reconnection failed after maximum attempts'
-        );
-        finalError.details = {
-          reconnectionAttempts: this.reconnectionAttempts,
-          maxAttempts: this.maxReconnectionAttempts,
-          connectionId: this.connectionId
-        };
-
-        this.emit('connection-failed', finalError);
-      } else {
-        // Try again after a longer delay
-        setTimeout(() => {
-          this.attemptReconnection();
-        }, this.reconnectionDelay * this.reconnectionAttempts);
-      }
-    } finally {
-      this.isReconnecting = false;
-    }
-  }
-
   // Method to reset connection state
   public resetConnection(): void {
-    this.reconnectionAttempts = 0;
-    this.isReconnecting = false;
     this.isConnected = true;
 
     this.logger.info('Connection state reset', {

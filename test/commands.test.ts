@@ -426,14 +426,19 @@ describe('AGIConnectionManager with real connections', () => {
 });
 
 describe('closing a context', () => {
-  it('does not start reconnection handling after close()', async () => {
-    const session = await openSession({ reconnectionDelay: 10 } as any);
-    const context = session.context;
+  // Asterisk opens FastAGI connections; the library cannot open one again,
+  // so the end of a call must not be announced as a reconnection.
+  it('emits close and no reconnection events when Asterisk ends the call', async () => {
+    const session = await openSession({ reconnectionDelay: 10 });
+    const events: string[] = [];
+    for (const event of ['close', 'reconnecting', 'reconnection-needed', 'connection-failed']) {
+      session.context.on(event, () => events.push(event));
+    }
 
-    await context.close();
-    await sleep(50);
+    session.asterisk.end();
+    await sleep(100);
 
-    expect((context as any).reconnectionAttempts).toBe(0);
+    expect(events).toEqual(['close']);
     await session.close();
   });
 });

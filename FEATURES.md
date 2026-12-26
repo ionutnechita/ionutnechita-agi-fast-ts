@@ -10,7 +10,7 @@
 ### Enhanced Error Handling
 - **Dead Channel Detection**: Graceful handling of hung-up calls during operations
 - **Specific Error Types**: `AGIError`, `AGITimeoutError`, `AGICommandError`, `AGIConnectionError`
-- **Lost Connections**: Running and queued commands are rejected as soon as the connection is lost. A FastAGI connection is opened by Asterisk and cannot be re-established by the library; a context only emits `reconnecting` and `reconnection-needed` events (outside development mode) for applications that want to react
+- **Lost Connections**: Running and queued commands are rejected as soon as the connection is lost, and the context emits `close`. A FastAGI connection is opened by Asterisk and cannot be re-established by the library, so there is no reconnection: the `reconnecting` and `reconnection-needed` events of earlier versions are no longer emitted, and the `maxReconnectionAttempts` and `reconnectionDelay` options are deprecated and ignored
 - **Error Context**: Detailed error information with connection IDs and command context
 
 ### Connection Management
@@ -44,9 +44,7 @@ const context = new AGIContext(socket, {
   debug: false,                  // Debug mode
   commandTimeout: 5000,          // Command timeout in ms (default: 30000, or 2000 in development mode)
   maxRetries: 3,                 // Max retries of a command that could not be written to the socket (default: 3); a command Asterisk may have received is never sent again
-  retryDelay: 1000,             // Delay between retries (default: 1000ms)
-  maxReconnectionAttempts: 3,   // Max reconnection attempts (default: 3)
-  reconnectionDelay: 1000       // Delay between reconnections (default: 1000ms)
+  retryDelay: 1000              // Delay between retries (default: 1000ms)
 });
 ```
 

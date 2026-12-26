@@ -83,7 +83,9 @@ export interface ContextOptions {
   commandTimeout?: number; // milliseconds
   maxRetries?: number;
   retryDelay?: number; // milliseconds
+  /** @deprecated Has no effect: a FastAGI connection is opened by Asterisk and cannot be re-established from here */
   maxReconnectionAttempts?: number;
+  /** @deprecated Has no effect, see maxReconnectionAttempts */
   reconnectionDelay?: number; // milliseconds
 }
 
