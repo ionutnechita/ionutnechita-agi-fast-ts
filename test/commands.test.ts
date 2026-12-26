@@ -6,7 +6,8 @@ import { AGIContext } from '../src/agi-context';
 import { AGIConnectionManager } from '../src/connection-manager';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
 import { MockAGIContext } from '../src/mock-context';
-import { AGIConnectionError } from '../src/agi-errors';
+import { AGICommandError, AGIConnectionError } from '../src/agi-errors';
+import { AGIResponseCode } from '../src/types';
 
 describe('sending commands over a real socket', () => {
   let session: Session;
@@ -142,6 +143,45 @@ describe('sending commands over a real socket', () => {
         expect((await noop).code).toBe(200);
       });
     }
+
+    // Asterisk has executed (or refused) a command it answers; sending the
+    // command again would run it a second time.
+    for (const line of [
+      '400 Bad request',
+      '410 Gone',
+      '499 Whatever',
+      '510 Invalid or unknown command',
+      '520 Invalid command syntax.  Proper usage not available.'
+    ]) {
+      it(`rejects the command without sending it again when Asterisk answers "${line}"`, async () => {
+        session = await openSession({ maxRetries: 3, retryDelay: 10 });
+        const dial = session.context.exec('Dial', 'PJSIP/100').catch((error) => error);
+
+        await session.waitForLines(1);
+        session.asterisk.write(line + '\n');
+
+        const error: any = await Promise.race([dial, sleep(1000).then(() => 'still waiting')]);
+        expect(error).toBeInstanceOf(AGICommandError);
+        expect(error.code).toBe(parseInt(line));
+        await sleep(100);
+        expect(session.received()).toBe('EXEC Dial PJSIP/100\n');
+      });
+    }
+
+    it('names the response codes as res_agi.c sends them', () => {
+      // "510 Invalid or unknown command", "511 Command Not Permitted on a
+      // dead channel or intercept routine", "520 Invalid command syntax."
+      expect(AGIResponseCode.SUCCESS).toBe(200);
+      expect(AGIResponseCode.INVALID_OR_UNKNOWN_COMMAND).toBe(510);
+      expect(AGIResponseCode.COMMAND_NOT_PERMITTED_ON_DEAD_CHANNEL).toBe(511);
+      expect(AGIResponseCode.INVALID_COMMAND_SYNTAX).toBe(520);
+
+      // Names kept from earlier versions
+      expect(AGIResponseCode.COMMAND_NOT_PERMITTED).toBe(511);
+      expect(AGIResponseCode.INVALID_COMMAND).toBe(510);
+      expect(AGIResponseCode.UNKNOWN_COMMAND).toBe(510);
+      expect(AGIResponseCode.USAGE_ERROR).toBe(520);
+    });
 
     it('sends a command again when writing it to the socket failed', async () => {
       session = await openSession({ maxRetries: 3, retryDelay: 10 });

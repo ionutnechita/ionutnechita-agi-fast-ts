@@ -4,7 +4,7 @@ export interface AGIServerOptions {
   logger?: LoggerFunction | boolean; // A function receives the server's own messages instead of the console
   host?: string; // Host address to bind server to (default: 'localhost')
   commandTimeout?: number; // Milliseconds to wait for the response to a command
-  maxRetries?: number; // Retries after a failed write or a 4xx response code (except 410); never after a timeout or an unparseable response
+  maxRetries?: number; // Retries of a command that could not be written to the socket; a command Asterisk may have received is never sent again
   retryDelay?: number; // Milliseconds between retries
 }
 
@@ -24,19 +24,26 @@ export interface AGIResponse {
   isDeadChannel?: boolean; // Indicates if the response was from a dead channel (code 511)
 }
 
+// The response codes Asterisk sends (res/res_agi.c, unchanged since 1.4)
 export enum AGIResponseCode {
-  // Success codes
+  // "200 result=..."
   SUCCESS = 200,
 
-  // Client error codes (4xx)
-  INVALID_OR_UNKNOWN_COMMAND = 410,
+  // "510 Invalid or unknown command"
+  INVALID_OR_UNKNOWN_COMMAND = 510,
 
-  // Server error codes (5xx)
-  INVALID_COMMAND_SYNTAX = 510,
+  // "511 Command Not Permitted on a dead channel or intercept routine"
   COMMAND_NOT_PERMITTED = 511,
   COMMAND_NOT_PERMITTED_ON_DEAD_CHANNEL = 511,
-  INVALID_COMMAND = 520,
-  UNKNOWN_COMMAND = 520,
+
+  // "520 Invalid command syntax." followed by the usage of the command
+  INVALID_COMMAND_SYNTAX = 520,
+
+  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
+  INVALID_COMMAND = 510,
+  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
+  UNKNOWN_COMMAND = 510,
+  /** @deprecated Use INVALID_COMMAND_SYNTAX */
   USAGE_ERROR = 520,
 }
 

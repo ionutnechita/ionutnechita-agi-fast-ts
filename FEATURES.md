@@ -43,7 +43,7 @@ const agi = new AGIServer(handler, {
 const context = new AGIContext(socket, {
   debug: false,                  // Debug mode
   commandTimeout: 5000,          // Command timeout in ms (default: 30000, or 2000 in development mode)
-  maxRetries: 3,                 // Max retries after a failed write or a 4xx response code other than 410 (default: 3); timeouts and unparseable responses are not retried
+  maxRetries: 3,                 // Max retries of a command that could not be written to the socket (default: 3); a command Asterisk may have received is never sent again
   retryDelay: 1000,             // Delay between retries (default: 1000ms)
   maxReconnectionAttempts: 3,   // Max reconnection attempts (default: 3)
   reconnectionDelay: 1000       // Delay between reconnections (default: 1000ms)

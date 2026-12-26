@@ -77,10 +77,12 @@ const agi = new AGIServer(handler, {
 ```
 
 `maxRetries` and `retryDelay` can be set the same way. They only apply to a
-command that could not be written to the socket, or that Asterisk answered
-with a 4xx code other than 410 (current Asterisk versions send none). A
-command is never sent again after a timeout or an unparseable response,
-because Asterisk may already have executed it. A handler may be an
+command that could not be written to the socket. A command is never sent
+again after a response (whatever its code), a timeout or an unparseable
+response, because Asterisk has received it and may have executed it. The
+codes Asterisk sends are in `AGIResponseCode`: 200, 510 (invalid or unknown
+command), 511 (not permitted on a dead channel) and 520 (invalid command
+syntax). A handler may be an
 `async` function. If it throws or rejects, the server emits `handlerError`
 (with the error and the context) and closes that connection; without a
 listener the error is passed to the `logger` function, or written to

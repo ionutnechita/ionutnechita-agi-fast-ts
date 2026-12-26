@@ -40,7 +40,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
   // Set by close(): the connection was ended on purpose
   private closedLocally: boolean = false;
   private closeEmitted: boolean = false;
-  // Lines of a multi-line response ("520-..." up to "520 End of proposed usage.")
+  // Lines of a multi-line response ("520-..." up to "520 End of proper usage.")
   private multilineResponse: { code: number; lines: string[] } | null = null;
   // Responses still owed by Asterisk for commands that already timed out
   private orphanedResponses: number = 0;
@@ -322,7 +322,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
       }
 
       // "520-Invalid command syntax.  Proper usage follows:" starts a
-      // multi-line response that ends with "520 End of proposed usage."
+      // multi-line response that ends with "520 End of proper usage."
       const multiline = /^(\d{3})-(.*)$/.exec(line);
       if (multiline) {
         this.multilineResponse = { code: parseInt(multiline[1]), lines: [multiline[2].trim()] };
@@ -773,7 +773,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
             }
 
             // Handle other 511 Command Not Permitted cases
-            if (result.code === 511) {
+            if (result.code === AGIResponseCode.COMMAND_NOT_PERMITTED) {
               this.logger.warn('Command not permitted', {
                 command,
                 code: result.code,
@@ -782,8 +782,18 @@ export class AGIContext extends EventEmitter implements IAGIContext {
               });
             }
 
-            // Handle syntax errors (510)
-            if (result.code === 510) {
+            // Asterisk does not know the command (510)
+            if (result.code === AGIResponseCode.INVALID_OR_UNKNOWN_COMMAND) {
+              this.logger.warn('Invalid or unknown command', {
+                command,
+                code: result.code,
+                message: result.result,
+                connectionId: this.connectionId
+              });
+            }
+
+            // The command was given the wrong arguments (520)
+            if (result.code === AGIResponseCode.INVALID_COMMAND_SYNTAX) {
               this.logger.error('Invalid command syntax', {
                 command,
                 code: result.code,
@@ -792,19 +802,9 @@ export class AGIContext extends EventEmitter implements IAGIContext {
               });
             }
 
-            // Handle unknown command errors (520)
-            if (result.code === 520) {
-              this.logger.warn('Unknown or invalid command', {
-                command,
-                code: result.code,
-                message: result.result,
-                connectionId: this.connectionId
-              });
-            }
-
-            // Handle client errors (4xx) - usually don't retry
-            const shouldRetry = result.code < 500 && result.code !== 410;
-
+            // A response, whatever its code, means that Asterisk received
+            // the command and is done with it. It is never sent again: the
+            // answer would be the same, or the command would run twice.
             const error = new AGICommandError(
               result.result || 'Unknown AGI error',
               result.code,
@@ -812,22 +812,8 @@ export class AGIContext extends EventEmitter implements IAGIContext {
               { response: result, attempt: retries + 1 }
             );
 
-            if (retries < this.maxRetries && shouldRetry && result.code !== AGIResponseCode.COMMAND_NOT_PERMITTED) {
-              this.logger.debug(`Retrying command due to error code in ${this.retryDelay}ms`, {
-                command,
-                code: result.code,
-                attempt: retries + 2
-              });
-
-              setTimeout(() => {
-                this.sendCommand(command, retries + 1)
-                  .then(resolve)
-                  .catch(reject);
-              }, this.retryDelay);
-            } else {
-              this.logger.commandError(command, error, retries + 1);
-              reject(error);
-            }
+            this.logger.commandError(command, error, retries + 1);
+            reject(error);
           } else {
             // Success!
             resolve(result);
