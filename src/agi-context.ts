@@ -914,13 +914,21 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     }
   }
 
-  // Method to reset connection state
+  // Marks the connection as usable again after an error, if it still is:
+  // a socket that was closed, here or by Asterisk, cannot be opened again,
+  // and commands sent to it would only fail after their retries.
   public resetConnection(): void {
-    this.isConnected = true;
+    this.isConnected = !this.conn.destroyed && !this.closeEmitted;
 
-    this.logger.info('Connection state reset', {
-      connectionId: this.connectionId
-    });
+    if (this.isConnected) {
+      this.logger.info('Connection state reset', {
+        connectionId: this.connectionId
+      });
+    } else {
+      this.logger.warn('Connection state not reset: the connection is closed', {
+        connectionId: this.connectionId
+      });
+    }
   }
 
   // Health check method

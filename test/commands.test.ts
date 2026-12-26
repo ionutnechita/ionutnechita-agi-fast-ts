@@ -852,6 +852,39 @@ describe('closing a context', () => {
     }
   });
 
+  it('stays closed when resetConnection() is called after the connection has ended', async () => {
+    for (const end of ['locally', 'by Asterisk']) {
+      session = await openSession({ maxRetries: 2, retryDelay: 200 });
+      const context = session.context;
+      if (end === 'locally') {
+        await context.close();
+      } else {
+        session.asterisk.end();
+        await sleep(50);
+      }
+
+      context.resetConnection();
+
+      // Not the retries of a command that cannot be written any more
+      const started = Date.now();
+      expect(await context.healthCheck()).toBe(false);
+      await expect(context.noop()).rejects.toThrow('Connection is closed');
+      expect(Date.now() - started).toBeLessThan(150);
+      await session.close();
+    }
+  });
+
+  it('keeps an open connection usable after resetConnection()', async () => {
+    session = await openSession();
+
+    session.context.resetConnection();
+    const pending = session.context.noop();
+    await session.waitForLines(1);
+    session.asterisk.write('200 result=0\n');
+
+    expect((await pending).result).toBe('0');
+  });
+
   it('emits close once when closed locally', async () => {
     session = await openSession();
     let closes = 0;
