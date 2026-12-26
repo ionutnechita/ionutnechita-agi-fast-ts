@@ -12,6 +12,9 @@ export interface ConnectionStats {
 
 export class AGIConnectionManager extends EventEmitter {
   private connections = new Map<string, AGIContext>();
+  // When each connection was added, or last produced a response; used for
+  // contexts that do not report their own activity
+  private lastSeen = new Map<string, number>();
   private stats: ConnectionStats = {
     total: 0,
     active: 0,
@@ -24,14 +27,21 @@ export class AGIConnectionManager extends EventEmitter {
   private connectionTimeout: number;
   private cleanupTimer: ReturnType<typeof setInterval>;
 
-  constructor(maxConnections: number = 100, connectionTimeout: number = 300000) { // 5 min default
+  /**
+   * @param maxConnections    most connections tracked at once
+   * @param connectionTimeout milliseconds without activity after which an
+   *                          idle connection is closed (default: 5 minutes)
+   * @param cleanupInterval   milliseconds between checks for idle
+   *                          connections (default: 1 minute)
+   */
+  constructor(maxConnections: number = 100, connectionTimeout: number = 300000, cleanupInterval: number = 60000) {
     super();
     this.maxConnections = maxConnections;
     this.connectionTimeout = connectionTimeout;
 
-    // Cleanup inactive connections every minute. The timer must not keep the
+    // Cleanup inactive connections periodically. The timer must not keep the
     // process alive on its own once everything else has finished.
-    this.cleanupTimer = setInterval(() => this.cleanupConnections(), 60000);
+    this.cleanupTimer = setInterval(() => this.cleanupConnections(), cleanupInterval);
     this.cleanupTimer.unref?.();
   }
 
@@ -48,6 +58,7 @@ export class AGIConnectionManager extends EventEmitter {
     }
 
     this.connections.set(id, context);
+    this.lastSeen.set(id, Date.now());
     this.stats.total++;
     this.stats.active++;
 
@@ -63,9 +74,13 @@ export class AGIConnectionManager extends EventEmitter {
 
     // Track response times
     context.on('response', (response) => {
-      if (response.timestamp) {
-        const responseTime = Date.now() - response.timestamp;
-        this.responseTimes.push(responseTime);
+      if (this.connections.get(id) === context) {
+        this.lastSeen.set(id, Date.now());
+      }
+
+      // How long Asterisk took to answer the command
+      if (typeof response?.duration === 'number') {
+        this.responseTimes.push(response.duration);
 
         // Keep only last 100 response times for average calculation
         if (this.responseTimes.length > 100) {
@@ -84,6 +99,7 @@ export class AGIConnectionManager extends EventEmitter {
     const context = this.connections.get(id);
     if (context) {
       this.connections.delete(id);
+      this.lastSeen.delete(id);
       this.stats.active--;
       this.emit('connectionRemoved', id);
     }
@@ -98,7 +114,9 @@ export class AGIConnectionManager extends EventEmitter {
   }
 
   public getStats(): ConnectionStats {
-    return { ...this.stats };
+    // Idle connections are the tracked ones that are not waiting for Asterisk
+    const idle = Array.from(this.connections.values()).filter((context) => !context.isBusy).length;
+    return { ...this.stats, idle };
   }
 
   public async closeAllConnections(): Promise<void> {
@@ -108,6 +126,7 @@ export class AGIConnectionManager extends EventEmitter {
 
     await Promise.all(closePromises);
     this.connections.clear();
+    this.lastSeen.clear();
     this.stats.active = 0;
   }
 
@@ -116,8 +135,15 @@ export class AGIConnectionManager extends EventEmitter {
     const toRemove: string[] = [];
 
     for (const [id, context] of this.connections) {
+      // A connection that is waiting for Asterisk is not idle, however long
+      // the command takes (a Dial lasts as long as the call).
+      if (context.isBusy) continue;
+
       // Remove connections that haven't been active for too long
-      const lastActivity = (context as any).lastActivity || (context as any).createdAt || now;
+      const lastActivity = Math.max(
+        context.lastActivity ?? context.createdAt ?? 0,
+        this.lastSeen.get(id) ?? 0
+      );
       if (now - lastActivity > this.connectionTimeout) {
         toRemove.push(id);
       }

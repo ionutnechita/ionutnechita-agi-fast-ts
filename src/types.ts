@@ -18,7 +18,8 @@ export interface AGIResponse {
   value?: string;
   endpos?: number; // Playback position in samples ("endpos=") reported by STREAM FILE, RECORD FILE, ...
   usage?: string; // Usage text of a multi-line 520 "Invalid command syntax" response
-  timestamp?: number;
+  timestamp?: number; // When the response arrived (milliseconds since the epoch)
+  duration?: number; // Milliseconds between sending the command and receiving this response
   command?: string;
   isDeadChannel?: boolean; // Indicates if the response was from a dead channel (code 511)
 }
@@ -90,6 +91,11 @@ export interface AGIContext {
   // Properties
   variables: AGIVariables;
   debug: boolean;
+
+  // Activity tracking (optional: AGIConnectionManager uses it when present)
+  readonly createdAt?: number; // When the context was created
+  lastActivity?: number; // When data was last sent or received
+  readonly isBusy?: boolean; // True while a command is waiting for its response
 
   // EventEmitter methods
   on(event: string, listener: (...args: any[]) => void): this;

@@ -18,6 +18,10 @@ import { DevModeManager, AGIMockResponses } from './dev-utils.js';
 export class AGIContext extends EventEmitter implements IAGIContext {
   public variables: AGIVariables = {};
   public debug: boolean;
+  // When the context was created and when data was last sent to or received
+  // from Asterisk (milliseconds since the epoch)
+  public readonly createdAt: number = Date.now();
+  public lastActivity: number = this.createdAt;
 
   private logger: AGILogger;
   private conn: Socket;
@@ -127,11 +131,18 @@ export class AGIContext extends EventEmitter implements IAGIContext {
     this.initializeCommands();
   }
 
+  // True while Asterisk owes a response: a command is running or waiting
+  // its turn, or one that timed out here is still being executed there.
+  public get isBusy(): boolean {
+    return this.busy || this.orphanedResponses > 0;
+  }
+
   private read(): string {
     try {
       const buffer = this.stream.read();
       if (!buffer) return this.msg;
 
+      this.lastActivity = Date.now();
       this.msg += buffer;
 
       if (this.state === AGIState.INIT) {
@@ -530,6 +541,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         this.pending = cb;
       }
 
+      this.lastActivity = Date.now();
       this.conn.write(msg, (error) => {
         if (error) {
           const writeError = new AGIConnectionError(`Failed to write to connection: ${error.message}`);
@@ -707,6 +719,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         }
       }, this.commandTimeout);
 
+      const sentAt = Date.now();
       this.send(command + '\n', (err: Error | null, result?: AGIResponse) => {
         clearTimeout(timeoutId);
 
@@ -738,6 +751,7 @@ export class AGIContext extends EventEmitter implements IAGIContext {
         } else if (result) {
           // Add metadata to response
           result.timestamp = Date.now();
+          result.duration = result.timestamp - sentAt;
           result.command = command;
 
           this.logger.commandReceived(result, retries + 1);
