@@ -24,7 +24,7 @@
 - **Console Logging**: Each context writes timestamped lines to the console through `AGILogger`, with the details of an event attached as JSON
 - **Log Levels**: `AGILogger` has error, warn, info, debug and trace levels; a context logs at debug level when `debug` is on and at info level otherwise
 - **Timing**: Every response carries `duration`, the milliseconds Asterisk took to answer the command
-- **Server Messages**: The `logger` option of `AGIServer` takes a function that receives the server's own messages instead of the console
+- **Logger Function**: The `logger` option of `AGIServer` (and of `AGIContext`) takes a function that receives the messages of the server and of its contexts instead of the console
 
 ## 🔧 Configuration Options
 
@@ -34,7 +34,7 @@ const agi = new AGIServer(handler, {
   port: 8090,                    // Bind port (default: 8090)
   host: '0.0.0.0',              // Bind address (default: 'localhost')
   debug: true,                   // Enable debug logging (default: false)
-  logger: (message, data) => console.log(message, data) // Receives the server's own messages (default: console)
+  logger: (message, data) => console.log(message, data) // Receives the messages of the server and its contexts (default: console)
 });
 ```
 

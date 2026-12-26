@@ -71,7 +71,7 @@ const agi = new AGIServer(handler, {
   port: 8090,           // Port to bind to (default: 8090)
   host: '0.0.0.0',      // Host address to bind (default: 'localhost')
   debug: true,          // Enable debug logging (default: false)
-  logger: (message, data) => log.info(message, data), // Receives the server's messages (default: console)
+  logger: (message, data) => log.info(message, data), // Receives the messages of the server and its contexts (default: console)
   commandTimeout: 60000 // How long to wait for a command's response, in ms
 });
 ```
@@ -87,8 +87,10 @@ syntax). A handler may be an
 (with the error and the context) and closes that connection; without a
 listener the error is passed to the `logger` function, or written to
 `console.error` when there is none. The `logger` function also receives the
-"listening" message that `init()` otherwise prints with `console.log`; the
-log output of the contexts themselves is not affected by it.
+"listening" message that `init()` otherwise prints with `console.log`, and
+the messages of every context (as `"<LEVEL> [<connection id>] <message>"`
+with the details as second argument) instead of the lines a context
+otherwise writes to the console. Without a `logger` function nothing changes.
 
 ### Shutting down
 

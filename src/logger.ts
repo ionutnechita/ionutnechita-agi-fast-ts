@@ -17,10 +17,18 @@ export interface LogEntry {
 export class AGILogger {
   private level: LogLevel = LogLevel.INFO;
   private context?: string;
+  private sink?: (message: string, data?: any) => void;
 
-  constructor(level: LogLevel = LogLevel.INFO, context?: string) {
+  /**
+   * @param level   the most detailed level that is logged
+   * @param context name put in front of every message (a connection id)
+   * @param sink    receives every message and its data instead of the
+   *                console, as "<LEVEL> [<context>] <message>"
+   */
+  constructor(level: LogLevel = LogLevel.INFO, context?: string, sink?: (message: string, data?: any) => void) {
     this.level = level;
     this.context = context;
+    this.sink = sink;
   }
 
   setLevel(level: LogLevel): void {
@@ -66,6 +74,11 @@ export class AGILogger {
       timestamp: new Date(),
       context: context || this.context
     };
+
+    if (this.sink) {
+      this.sink(`${LogLevel[level]} [${entry.context || 'AGI'}] ${message}`, data);
+      return;
+    }
 
     const formatted = this.formatMessage(entry);
 

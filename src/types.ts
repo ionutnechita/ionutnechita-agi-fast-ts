@@ -1,7 +1,7 @@
 export interface AGIServerOptions {
   port?: number;
   debug?: boolean;
-  logger?: LoggerFunction | boolean; // A function receives the server's own messages instead of the console
+  logger?: LoggerFunction | boolean; // A function receives the messages of the server and of its contexts instead of the console
   host?: string; // Host address to bind server to (default: 'localhost')
   commandTimeout?: number; // Milliseconds to wait for the response to a command
   maxRetries?: number; // Retries of a command that could not be written to the socket; a command Asterisk may have received is never sent again
@@ -79,7 +79,7 @@ export interface AGICommand {
 
 export interface ContextOptions {
   debug?: boolean;
-  logger?: LoggerFunction | boolean;
+  logger?: LoggerFunction | boolean; // A function receives the context's messages instead of the console
   commandTimeout?: number; // milliseconds
   maxRetries?: number;
   retryDelay?: number; // milliseconds

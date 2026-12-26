@@ -612,6 +612,48 @@ describe('AGIServer over a real socket', () => {
       expect(printed.filter((args) => /listening|handler failed/.test(String(args[0])))).toEqual([]);
     });
 
+    it('sends the messages of its contexts to the logger function as well', async () => {
+      const logged: unknown[][] = [];
+      const agiServer = new AGIServer(async (context) => {
+        await context.onEvent('variables');
+        await context.close();
+      }, { port: 0, host: '127.0.0.1', logger: (message, data) => { logged.push([message, data]); } });
+      const printed: unknown[][] = [];
+      const originals = { log: console.log, info: console.info, warn: console.warn, error: console.error };
+      for (const name of ['log', 'info', 'warn', 'error'] as const) {
+        console[name] = (...args: unknown[]) => { printed.push(args); };
+      }
+
+      try {
+        const port = await start(agiServer);
+        await call(port);
+        await sleep(20);
+      } finally {
+        Object.assign(console, originals);
+      }
+
+      const variables = logged.find(([message]) => /variables/.test(String(message)));
+      expect(variables).toBeDefined();
+      expect(String(variables![0])).toMatch(/^INFO \[conn_\w+\] /);
+      expect((variables![1] as any).channel).toBe('PJSIP/100-00000001');
+      expect(printed).toEqual([]);
+    });
+
+    it('lets a context print to the console without a logger function', async () => {
+      const printed: unknown[][] = [];
+      const originalInfo = console.info;
+      console.info = (...args: unknown[]) => { printed.push(args); };
+
+      try {
+        const session = await openSession({ logger: false });
+        await session.close();
+      } finally {
+        console.info = originalInfo;
+      }
+
+      expect(printed.some((args) => /variables/.test(String(args[0])))).toBe(true);
+    });
+
     it('prints to the console without a logger function', async () => {
       for (const logger of [undefined, false, true]) {
         const agiServer = new AGIServer(() => { }, { port: 0, host: '127.0.0.1', logger });

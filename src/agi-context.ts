@@ -62,7 +62,13 @@ export class AGIContext extends EventEmitter implements IAGIContext {
 
     // Initialize enhanced logger
     const logLevel = this.debug ? LogLevel.DEBUG : LogLevel.INFO;
-    this.logger = new AGILogger(logLevel, this.connectionId);
+    // A logger function given in the options replaces the console, as it
+    // does for the messages of AGIServer
+    this.logger = new AGILogger(
+      logLevel,
+      this.connectionId,
+      typeof options.logger === 'function' ? options.logger : undefined
+    );
 
     this.stream = new Readable();
     this.stream.setEncoding('utf8');
