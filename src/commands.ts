@@ -35,6 +35,27 @@ const recordFileArguments = (args: any[]): string[] => {
   return result;
 };
 
+// CONTROL STREAM FILE <filename> <escape_digits> [skipms] [ffchar] [rewchr] [pausechr] [offsetms]
+// Asterisk answers with a usage error when the escape digits are missing
+// (an empty argument means none) or when skipms is not a number, so those
+// two are always sent where their position is needed. The digits are sent
+// as given, as before.
+const controlStreamFileArguments = (args: any[]): string[] => {
+  const given = (value: any) => value !== undefined && value !== null && value !== '';
+  const [filename, escapeDigits, ...optional] = args.slice(0, 7);
+
+  let count = optional.length;
+  while (count > 0 && !given(optional[count - 1])) count--;
+
+  return [
+    String(filename),
+    given(escapeDigits) ? String(escapeDigits) : '""',
+    ...optional.slice(0, count).map((value, index) =>
+      // The first of them is skipms; 3000 is what Asterisk uses without it
+      given(value) ? String(value) : index === 0 ? '3000' : '""'),
+  ];
+};
+
 export const agiCommands: AGICommand[] = [
   {
     name: 'exec',
@@ -329,6 +350,7 @@ export const agiCommands: AGICommand[] = [
     name: 'controlStreamFile',
     command: 'CONTROL STREAM FILE',
     params: 7,
+    buildArgs: controlStreamFileArguments,
   },
   {
     name: 'streamFile',

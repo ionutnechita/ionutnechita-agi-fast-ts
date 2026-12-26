@@ -318,6 +318,33 @@ describe('sending commands over a real socket', () => {
       // Not "GET DATA enter-pin 4", which asks for a timeout of 4 ms
       expect(session.received()).toBe('GET DATA enter-pin "" 4\nCONTROL STREAM FILE welcome "" 3000\n');
     });
+
+    it('always sends the escape digits of CONTROL STREAM FILE, which Asterisk requires', async () => {
+      session = await openSession();
+      const calls: Array<() => Promise<AGIResponse>> = [
+        () => session.context.controlStreamFile('welcome'),
+        () => session.context.controlStreamFile('welcome', ''),
+        () => session.context.controlStreamFile('welcome', '', 2000),
+        () => session.context.controlStreamFile('welcome', '#', undefined, '6'),
+        () => session.context.controlStreamFile('welcome', '#', 3000, '6', '4', '5', 1000),
+      ];
+      for (const [index, call] of calls.entries()) {
+        const pending = call();
+        await session.waitForLines(index + 1);
+        session.asterisk.write('200 result=0 endpos=100\n');
+        await pending;
+      }
+
+      expect(session.received().split('\n')).toEqual([
+        'CONTROL STREAM FILE welcome ""',
+        'CONTROL STREAM FILE welcome ""',
+        'CONTROL STREAM FILE welcome "" 2000',
+        // skipms must be a number wherever it is sent: Asterisk's default
+        'CONTROL STREAM FILE welcome # 3000 6',
+        'CONTROL STREAM FILE welcome # 3000 6 4 5 1000',
+        '',
+      ]);
+    });
   });
 
   describe('onEvent', () => {
