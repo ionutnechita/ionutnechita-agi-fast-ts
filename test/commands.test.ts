@@ -1,5 +1,5 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { connect, Socket } from 'net';
+import { connect, createServer, Socket } from 'net';
 import { openSession, Session, sleep, AGI_VARIABLES } from './helpers';
 import { AGIServer } from '../src/agi-server';
 import { AGIContext } from '../src/agi-context';
@@ -644,6 +644,29 @@ describe('AGIServer over a real socket', () => {
     await sleep(100);
 
     expect((agiServer as any).server.listening).toBe(false);
+  });
+
+  it('closes without raising an error when the start it interrupts fails', async () => {
+    // The port is taken, so the server will fail to listen
+    const blocker = createServer();
+    await new Promise<void>((resolve) => blocker.listen(0, '127.0.0.1', () => resolve()));
+    const port = (blocker.address() as { port: number }).port;
+
+    try {
+      // No 'error' listener: an error emitted now would be thrown
+      const agiServer = new AGIServer(() => { }, { port, host: '127.0.0.1', logger: () => { } });
+      agiServer.init();
+
+      const outcome = await Promise.race([
+        agiServer.close().then(() => 'closed'),
+        sleep(500).then(() => 'still waiting'),
+      ]);
+
+      expect(outcome).toBe('closed');
+      expect((agiServer as any).server.listening).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => blocker.close(() => resolve()));
+    }
   });
 
   describe('logger option', () => {

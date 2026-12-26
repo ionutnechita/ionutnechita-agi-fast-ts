@@ -74,9 +74,15 @@ export class AGIServer extends EventEmitter {
       this.starting = false;
 
       // In dev mode, suppress connection errors that are expected
-      if (!DevModeManager.shouldSuppressTimeouts()) {
-        this.emit('error', new Error('Internal TCP server error: ' + error.message));
-      }
+      if (DevModeManager.shouldSuppressTimeouts()) return;
+
+      // An 'error' event that nobody listens for is thrown. While the
+      // server is being closed that would be an error about a server that
+      // is no longer wanted, and it would keep close() from ever resolving:
+      // the listener it waits with comes after this one.
+      if (this.closing && this.listenerCount('error') === 0) return;
+
+      this.emit('error', new Error('Internal TCP server error: ' + error.message));
     });
 
     this.server.on('close', () => {
