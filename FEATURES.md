@@ -160,6 +160,8 @@ exten => 1000,n,Hangup()
 
 ### Advanced Features Usage
 ```typescript
+import { AGITimeoutError, AGICommandError } from './src/index';
+
 // Error handling with specific error types
 context.streamFile('welcome')
   .then((response) => {

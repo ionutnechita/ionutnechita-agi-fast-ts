@@ -71,7 +71,7 @@ const agi = new AGIServer(handler, {
   port: 8090,           // Port to bind to (default: 8090)
   host: '0.0.0.0',      // Host address to bind (default: 'localhost')
   debug: true,          // Enable debug logging (default: false)
-  logger: (message, data) => log.info(message, data), // Receives the messages of the server and its contexts (default: console)
+  logger: (message, data) => console.log(message, data), // Receives the messages of the server and its contexts (default: console)
   commandTimeout: 60000 // How long to wait for a command's response, in ms
 });
 ```
