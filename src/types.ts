@@ -29,6 +29,13 @@ export enum AGIResponseCode {
   // "200 result=..."
   SUCCESS = 200,
 
+  // The deprecated names come first: looking a code up by its number
+  // (AGIResponseCode[510]) gives the last name declared for it.
+
+  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
+  INVALID_COMMAND = 510,
+  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
+  UNKNOWN_COMMAND = 510,
   // "510 Invalid or unknown command"
   INVALID_OR_UNKNOWN_COMMAND = 510,
 
@@ -36,15 +43,10 @@ export enum AGIResponseCode {
   COMMAND_NOT_PERMITTED = 511,
   COMMAND_NOT_PERMITTED_ON_DEAD_CHANNEL = 511,
 
-  // "520 Invalid command syntax." followed by the usage of the command
-  INVALID_COMMAND_SYNTAX = 520,
-
-  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
-  INVALID_COMMAND = 510,
-  /** @deprecated Use INVALID_OR_UNKNOWN_COMMAND */
-  UNKNOWN_COMMAND = 510,
   /** @deprecated Use INVALID_COMMAND_SYNTAX */
   USAGE_ERROR = 520,
+  // "520 Invalid command syntax." followed by the usage of the command
+  INVALID_COMMAND_SYNTAX = 520,
 }
 
 export interface AGICommandResult {

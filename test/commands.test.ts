@@ -181,6 +181,11 @@ describe('sending commands over a real socket', () => {
       expect(AGIResponseCode.INVALID_COMMAND).toBe(510);
       expect(AGIResponseCode.UNKNOWN_COMMAND).toBe(510);
       expect(AGIResponseCode.USAGE_ERROR).toBe(520);
+
+      // A code is named by its current name, not by a deprecated one
+      expect(AGIResponseCode[510]).toBe('INVALID_OR_UNKNOWN_COMMAND');
+      expect(AGIResponseCode[511]).toBe('COMMAND_NOT_PERMITTED_ON_DEAD_CHANNEL');
+      expect(AGIResponseCode[520]).toBe('INVALID_COMMAND_SYNTAX');
     });
 
     it('sends a command again when writing it to the socket failed', async () => {
