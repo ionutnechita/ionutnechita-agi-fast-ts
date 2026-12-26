@@ -8,7 +8,7 @@ Modern, high-performance TypeScript implementation of AGI (Asterisk Gateway Inte
 - ⚡ **Modern Promise-based API** with async/await support
 - 🛡️ **Enhanced error handling** with dead channel detection and typed errors
 - 🔄 **Strict command sequencing**: commands are queued and sent one at a time
-- 🧪 **Tested against real sockets** (109 tests)
+- 🧪 **Tested against real sockets**, including every response form in Asterisk's `res_agi.c`
 - 📦 **Built with Bun** for lightning-fast development and testing
 - 🎯 **Parameter preparation** with default values and formatters
 - 🌐 **Configurable host binding** for flexible deployment

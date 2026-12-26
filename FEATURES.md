@@ -3,27 +3,28 @@
 ## 🎯 Core Features
 
 ### Complete AGI Command Support
-- **47 AGI Commands**: All standard Asterisk AGI commands implemented
-- **Parameter Validation**: Automatic parameter preparation with defaults and formatters
+- **47 AGI Commands**: The standard Asterisk AGI commands, plus `dial()` as a shortcut for `EXEC Dial`
+- **Parameter Preparation**: Defaults and quoting for command arguments; `EnhancedAGICommands` adds argument validation for some commands
 - **Type Safety**: Full TypeScript support with comprehensive type definitions
 
 ### Enhanced Error Handling
 - **Dead Channel Detection**: Graceful handling of hung-up calls during operations
 - **Specific Error Types**: `AGIError`, `AGITimeoutError`, `AGICommandError`, `AGIConnectionError`
-- **Automatic Recovery**: Connection reconnection logic with configurable attempts
+- **Lost Connections**: Running and queued commands are rejected as soon as the connection is lost. A FastAGI connection is opened by Asterisk and cannot be re-established by the library; a context only emits `reconnecting` and `reconnection-needed` events (outside development mode) for applications that want to react
 - **Error Context**: Detailed error information with connection IDs and command context
 
-### Advanced Connection Management
-- **Health Checking**: Built-in connection health monitoring
-- **Reconnection Logic**: Configurable retry attempts and delays
-- **Connection Pooling**: Efficient connection management for high-throughput scenarios
+### Connection Management
+- **Health Check**: `context.healthCheck()` sends `NOOP` and reports whether Asterisk answered
+- **Retries**: Configurable retry count and delay for commands that could not be written to the socket
+- **Connection Registry**: `AGIConnectionManager` is an optional registry of contexts with a connection limit, counters, the average time Asterisk takes to answer, and cleanup of contexts that have been idle for too long. It is not a connection pool: every connection belongs to one call
 - **Timeout Management**: Configurable command timeouts; a command that reached Asterisk is never sent a second time
+- **Shutdown**: `AGIServer.close()` stops accepting connections, closes the calls in progress and resolves when they are gone
 
-### Production-Ready Logging
-- **Structured Logging**: JSON-formatted logs with metadata
-- **Log Levels**: Configurable logging levels (debug, info, warn, error)
-- **Performance Monitoring**: Command execution timing and connection metrics
-- **Debug Mode**: Detailed command and response logging for development
+### Logging
+- **Console Logging**: Each context writes timestamped lines to the console through `AGILogger`, with the details of an event attached as JSON
+- **Log Levels**: `AGILogger` has error, warn, info, debug and trace levels; a context logs at debug level when `debug` is on and at info level otherwise
+- **Timing**: Every response carries `duration`, the milliseconds Asterisk took to answer the command
+- **Server Messages**: The `logger` option of `AGIServer` takes a function that receives the server's own messages instead of the console
 
 ## 🔧 Configuration Options
 
@@ -33,7 +34,7 @@ const agi = new AGIServer(handler, {
   port: 8090,                    // Bind port (default: 8090)
   host: '0.0.0.0',              // Bind address (default: 'localhost')
   debug: true,                   // Enable debug logging (default: false)
-  logger: true                   // Enable structured logging (default: false)
+  logger: (message, data) => console.log(message, data) // Receives the server's own messages (default: console)
 });
 ```
 
@@ -120,45 +121,34 @@ const context = new AGIContext(socket, {
 ## 🧪 Testing & Quality Assurance
 
 ### Test Coverage
-- **100+ Tests**: Command formatting, protocol parsing and real-socket sessions
-- **Integration Tests**: Real AGI protocol testing
-- **Error Scenario Testing**: All error conditions covered
-- **Performance Tests**: Timeout and retry logic validation
+- **200+ Tests**: Command formatting, protocol parsing and real-socket sessions (`bun test`)
+- **Protocol Tests**: Sessions over real loopback TCP connections, with the test playing the part of Asterisk; every response form found in Asterisk's `res_agi.c` is covered. The suite does not run against a live Asterisk
+- **Error Scenarios**: Timeouts, hangups, lost connections, unparseable responses and failing handlers
+- **Mock Parity**: Every command method is checked to send the same line from `MockAGIContext` and `AGIContext`
+- **Load Scripts**: `bun run perf` and `bun run stress` are manual scripts, not part of the test suite
 
 ### Quality Features
-- **TypeScript Strict Mode**: Full type checking enabled
-- **ESLint Integration**: Code quality enforcement
-- **Comprehensive Documentation**: Inline JSDoc comments
+- **TypeScript Strict Mode**: Full type checking enabled (`bun run type-check`)
+- **Continuous Integration**: GitHub Actions runs the type check, the tests and the build
 
-## 🚀 Performance Features
+There is no linter configuration in the repository.
 
-### Optimizations
-- **Bun Runtime**: Ultra-fast JavaScript runtime
-- **Event-driven Architecture**: Non-blocking I/O operations
-- **Connection Pooling**: Efficient resource management
-- **Memory Management**: Automatic cleanup and garbage collection
+## 🚀 Runtime
+
+- **Bun and Node.js**: Developed and tested with Bun; the build output in `dist/` is plain ESM that Node.js 18 or later can load
+- **Event-driven**: Built on the `net` and `events` modules, one context per connection
+- **No Runtime Dependencies**: Only development dependencies (TypeScript and type definitions)
 
 ### Monitoring
-- **Connection Metrics**: Track connection counts and health
-- **Performance Timing**: Command execution time tracking  
-- **Error Rate Monitoring**: Track error frequencies and patterns
-- **Memory Usage**: Process memory monitoring
+What `AGIConnectionManager.getStats()` reports: connections added in total, currently tracked, currently idle, errors seen, and the average response time over the last 100 responses. There is no metrics endpoint and no memory monitoring; export the numbers yourself if you need them.
 
-## 📦 Deployment Features
+## 📦 Deployment
 
-### Docker Support
-Ready for containerized deployment with proper signal handling and graceful shutdown.
+The library is a TCP server and nothing more: it ships no Dockerfile, no HTTP health-check endpoint and no process manager configuration.
 
-### Production Considerations
-- **Graceful Shutdown**: Proper cleanup on SIGTERM/SIGINT
-- **Error Recovery**: Automatic reconnection and retry logic
-- **Logging**: Structured logs suitable for log aggregation systems
-- **Health Checks**: Built-in health check endpoints
-
-### Scaling
-- **Multi-instance Ready**: Supports horizontal scaling
-- **Load Balancer Compatible**: Works with standard load balancers
-- **Session Management**: Stateless design for easy clustering
+- **Shutdown**: Call `AGIServer.close()` from your own `SIGTERM`/`SIGINT` handler (`src/enhanced-example.ts` shows one)
+- **Production Settings**: Set `NODE_ENV=production` or `commandTimeout`; the development default of 2 seconds is too short for real prompts (see the README)
+- **Several Instances**: Every call is its own TCP connection and the library keeps no state between calls, so several instances can run side by side; distributing calls between them is up to the dialplan or a TCP load balancer
 
 ## 🔗 Integration Examples
 
@@ -190,4 +180,4 @@ context.streamFile('welcome')
   });
 ```
 
-This comprehensive feature set makes AGI Fast TypeScript suitable for production telephony applications requiring reliability, performance, and maintainability.
+See the README for installation, configuration and the details of timeouts and responses.
