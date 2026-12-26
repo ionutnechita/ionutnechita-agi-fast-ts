@@ -414,10 +414,12 @@ const prepareArguments = (
     // position, so one that is skipped in front of a given one is sent as an
     // empty argument: left out, the next one would take its place (the
     // maximum number of digits of GET DATA would be read as its timeout).
+    // The same goes for an empty string: sent as it is, it is no argument.
     const given = (arg: any) => arg !== undefined && arg !== null;
     let count = args.length;
     while (count > 0 && !given(args[count - 1])) count--;
-    return args.slice(0, count).map(arg => given(arg) ? String(arg) : '""');
+    return args.slice(0, count).map((arg, index) =>
+      given(arg) && (String(arg) !== '' || index === count - 1) ? String(arg) : '""');
   }
 
   return new Array(count).fill(null).map((_, i) => {
