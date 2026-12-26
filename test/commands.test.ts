@@ -1,11 +1,12 @@
 import { describe, it, expect, afterEach } from 'bun:test';
-import { connect } from 'net';
+import { connect, Socket } from 'net';
 import { openSession, Session, sleep, AGI_VARIABLES } from './helpers';
 import { AGIServer } from '../src/agi-server';
 import { AGIContext } from '../src/agi-context';
 import { AGIConnectionManager } from '../src/connection-manager';
 import { EnhancedAGICommands } from '../src/enhanced-commands';
 import { MockAGIContext } from '../src/mock-context';
+import { AGIConnectionError } from '../src/agi-errors';
 
 describe('sending commands over a real socket', () => {
   let session: Session;
@@ -466,6 +467,71 @@ describe('AGIServer over a real socket', () => {
 
     expect(await call(port)).toBe('');
     expect(errors.map((error) => error.message)).toEqual(['sync bug']);
+  });
+
+  it('ends the calls in progress when it is closed and resolves when they are gone', async () => {
+    const outcomes: unknown[] = [];
+    const agiServer = new AGIServer(async (context) => {
+      await context.onEvent('variables');
+      // Two commands that Asterisk never answers: one running, one queued.
+      const results = await Promise.allSettled([context.exec('Dial', 'PJSIP/200'), context.noop()]);
+      outcomes.push(...results.map((result) => result.status === 'rejected' ? result.reason : result.value));
+    }, { port: 0, host: '127.0.0.1', commandTimeout: 5000 });
+    const port = await start(agiServer);
+
+    const sockets = await Promise.all([1, 2].map(() => new Promise<Socket>((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => socket.write(AGI_VARIABLES));
+      socket.setEncoding('utf8');
+      socket.on('error', () => { });
+      socket.once('data', () => resolve(socket));
+    })));
+    const hungUp = Promise.all(sockets.map((socket) => new Promise<void>((resolve) => {
+      socket.on('close', () => resolve());
+      socket.resume();
+    })));
+
+    const started = Date.now();
+    await agiServer.close();
+    server = undefined;
+    await hungUp;
+    await sleep(10);
+
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(outcomes).toHaveLength(4);
+    for (const outcome of outcomes) {
+      expect(outcome).toBeInstanceOf(AGIConnectionError);
+    }
+    expect((agiServer as any).contexts.size).toBe(0);
+
+    // Nothing listens on the port any more.
+    const refused = await new Promise<boolean>((resolve) => {
+      const socket = connect(port, '127.0.0.1', () => { socket.destroy(); resolve(false); });
+      socket.on('error', () => resolve(true));
+    });
+    expect(refused).toBe(true);
+  });
+
+  it('forgets a call once it has ended', async () => {
+    const agiServer = new AGIServer(async (context) => {
+      await context.onEvent('variables');
+      await context.close();
+    }, { port: 0, host: '127.0.0.1' });
+    const port = await start(agiServer);
+
+    await call(port);
+    await call(port);
+    await sleep(20);
+
+    expect((agiServer as any).contexts.size).toBe(0);
+  });
+
+  it('can be closed twice, and before it was started', async () => {
+    const agiServer = new AGIServer(() => { }, { port: 0, host: '127.0.0.1' });
+    await agiServer.close();
+
+    await start(agiServer);
+    await agiServer.close();
+    await agiServer.close();
   });
 
   it('passes command options on to its contexts', async () => {

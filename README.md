@@ -85,6 +85,19 @@ because Asterisk may already have executed it. A handler may be an
 (with the error and the context) and closes that connection; without a
 listener the error is written to `console.error`.
 
+### Shutting down
+
+`close()` stops the server from accepting connections and closes the calls
+that are in progress; commands they were waiting on reject with
+`AGIConnectionError`. The returned promise resolves when everything is closed:
+
+```typescript
+process.on('SIGTERM', async () => {
+  await agi.close();
+  process.exit(0);
+});
+```
+
 ### Timeouts and development mode
 
 The default command timeout depends on the environment:

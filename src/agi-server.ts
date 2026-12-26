@@ -9,6 +9,8 @@ export class AGIServer extends EventEmitter {
   private contextOptions: Pick<AGIServerOptions, 'commandTimeout' | 'maxRetries' | 'retryDelay'>;
   private handler: AGIHandler;
   private server: Server;
+  // The calls in progress, so that close() can end them
+  private contexts = new Set<AGIContext>();
 
   constructor(handler: AGIHandler, options: AGIServerOptions = {}) {
     super();
@@ -40,6 +42,11 @@ export class AGIServer extends EventEmitter {
         ...this.contextOptions,
         debug: this.options.debug,
         logger: this.options.logger,
+      });
+
+      this.contexts.add(context);
+      context.on('close', () => {
+        this.contexts.delete(context);
       });
 
       // A handler that throws, or an async handler that rejects, must not
@@ -87,15 +94,34 @@ export class AGIServer extends EventEmitter {
     });
   }
 
+  /**
+   * Shuts the server down: stops accepting connections and closes the calls
+   * in progress, which rejects the commands they are waiting on. Resolves
+   * once the listening socket and every connection are closed. Closing a
+   * server that is not listening is not an error.
+   */
   public close(): Promise<void> {
-    return new Promise((resolve, reject) => {
+    const stopped = new Promise<void>((resolve, reject) => {
+      if (!this.server.listening) {
+        resolve();
+        return;
+      }
+
+      // Calls back once the socket no longer listens and all connections
+      // have ended
       this.server.close((err?: Error) => {
-        if (err) {
+        if (err && (err as NodeJS.ErrnoException).code !== 'ERR_SERVER_NOT_RUNNING') {
           reject(err);
         } else {
           resolve();
         }
       });
     });
+
+    const contexts = Array.from(this.contexts);
+    this.contexts.clear();
+    const ended = Promise.all(contexts.map((context) => context.close().catch(() => { })));
+
+    return Promise.all([stopped, ended]).then(() => undefined);
   }
 }
