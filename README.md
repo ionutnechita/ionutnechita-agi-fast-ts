@@ -121,6 +121,12 @@ the `AGI_COMMAND_TIMEOUT` environment variable (milliseconds) when talking to
 a real Asterisk**; the 2 second development default is only suitable for
 trying things out.
 
+The table holds when the TypeScript sources are run with Bun. In the Node.js
+bundle (`dist/`) the value of `NODE_ENV` is fixed when the bundle is built:
+`bun build` puts `production` in its place, so under Node.js the defaults are
+the production ones whatever `NODE_ENV` is, and only `AGI_DEV_MODE` selects
+development mode.
+
 A command that times out rejects with `AGITimeoutError`. It is not sent
 again, because Asterisk is still executing it; its late response is discarded
 when it arrives.
