@@ -364,6 +364,13 @@ describe('Context', () => {
       expect(context.sent.join('')).toBe('RECORD FILE test wav "#" -1\n');
     });
 
+    // An empty string means "no digit ends the recording"; only a missing
+    // argument gets the default.
+    it('sends empty escape digits as given', () => {
+      context.recordFile('test', 'wav', '', 5000);
+      expect(context.sent.join('')).toBe('RECORD FILE test wav "" 5000\n');
+    });
+
     it('sends beep and silence without an offset', () => {
       context.recordFile('test', 'gsm', '*', 3000, undefined, true, 4);
       expect(context.sent.join('')).toBe('RECORD FILE test gsm "*" 3000 BEEP s=4\n');

@@ -25,7 +25,8 @@ const recordFileArguments = (args: any[]): string[] => {
   const result = [
     String(filename),
     given(format) ? String(format) : 'wav',
-    quoteArgument(given(escapeDigits) ? String(escapeDigits) : '#'),
+    // An empty string is a value here: no digit ends the recording
+    quoteArgument(escapeDigits !== undefined && escapeDigits !== null ? String(escapeDigits) : '#'),
     given(timeout) ? String(timeout) : '-1',
   ];
   if (given(offsetSamples)) result.push(String(offsetSamples));
